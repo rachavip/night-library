@@ -18,6 +18,9 @@
 
   var drawer = document.getElementById('settings-drawer');
   var scrim = document.getElementById('drawer-scrim');
+  // /settings 是独立整页（body.settings-page），面板不再是侧边抽屉：
+  // 没有遮罩、没有关闭按钮，排版由 CSS 接管，开关逻辑一并跳过。
+  var isPage = document.body.classList.contains('settings-page');
   var toastFn = window.nightToast || function () {};
   var folders = [];
   // Paths the user confirmed for removal; cleaned up when settings are saved.
@@ -421,7 +424,10 @@
     markTypefaceSupport();
     paintBrand(settings.systemName || '夜读');
     el('brand-sub').textContent = settings.subtitle || '我的书房';
-    document.title = (settings.systemName || '夜读') + ' · ' + (settings.subtitle || '我的书房');
+    // 整页模式下标题要说清自己在哪，别写成书房名，容易以为没跳转。
+    document.title = isPage
+      ? '书房设置 · ' + (settings.systemName || '夜读')
+      : (settings.systemName || '夜读') + ' · ' + (settings.subtitle || '我的书房');
     el('set-name').value = settings.systemName || '';
     el('set-subtitle').value = settings.subtitle || '';
     el('set-guestbook-token').value = settings.guestbookToken || '';
@@ -608,6 +614,7 @@
   }
 
   function openDrawer() {
+    if (isPage) return;
     drawer.hidden = false;
     scrim.hidden = false;
     // 从 /settings 直接进来的话，可能比 boot 的 fetch 先到——这时 settings 还是 null，
@@ -618,6 +625,8 @@
   }
 
   function closeDrawer() {
+    // 整页模式下「离开」就是回书房，别把面板 hidden 掉留一片空白。
+    if (isPage) { location.href = '/'; return; }
     drawer.hidden = true;
     scrim.hidden = true;
     // A cancelled drawer must not leave a pending deletion behind.
@@ -687,7 +696,8 @@
       applyAll(data);
       bgVersion = Date.now();
       applyBackground();
-      closeDrawer();
+      // 整页模式保存完留在原地，方便接着调下一项；抽屉模式才收起来。
+      if (!isPage) closeDrawer();
       if (window.nightBooks) window.nightBooks.refresh();
 
       // 令牌变了：服务器收到保存后会在后台把以前没传上去的留言补一遍，
@@ -735,14 +745,14 @@
   }
 
   /* events */
-  el('settings-toggle').addEventListener('click', openDrawer);
-
-  // 从 /settings 地址进来的人（已登录）应该直接看到设置抽屉。
-  // library.js 确认管理员身份后派发这个事件，这里接住。
+  // 顶栏齿轮现在是个指向 /settings 的链接，不再由这里开抽屉；整页模式也没有
+  // settings-close / settings-cancel，逐个判空。
   document.addEventListener('nl:open-settings', openDrawer);
-  el('settings-close').addEventListener('click', closeDrawer);
-  el('settings-cancel').addEventListener('click', closeDrawer);
-  scrim.addEventListener('click', closeDrawer);
+  var closeBtn = el('settings-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+  var cancelBtn = el('settings-cancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', closeDrawer);
+  if (scrim) scrim.addEventListener('click', closeDrawer);
   el('settings-save').addEventListener('click', save);
 
   Array.prototype.forEach.call(document.querySelectorAll('.theme-card'), function (btn) {
@@ -965,7 +975,11 @@
   });
 
   /* boot */
-  fetch('/api/settings').then(function (r) { return r.json(); }).then(applyAll).catch(function () {
+  fetch('/api/settings').then(function (r) { return r.json(); }).then(function (data) {
+    applyAll(data);
+    // 整页模式没有「打开抽屉」这一下，这两个异步块得自己起。
+    if (isPage) { loadTaste(); loadGuestbookPending(); }
+  }).catch(function () {
     applyAll({ systemName: '夜读', subtitle: '我的书房', theme: 'night',
       scan: { onStart: true, intervalMinutes: 60 },
       background: { enabled: false, data: '', dim: 0.55, blur: 0 },

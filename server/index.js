@@ -670,28 +670,32 @@ app.get('/api/music/cover/:id', (req, res) => {
 });
 
 app.get('/api/stats', (req, res) => {
-  const formats = {};
-  const visibleFormats = {};
-  const hiddenFormats = {};
-  let hiddenCount = 0;
+  // 计数按书架上的卡片算，不按文件算：一本 epub + 一本 pdf 只算一条，两种格式各记一次。
+  // 否则顶栏写 815、书架只摆 728 张，两个数对不上会让人以为书丢了。
+  const countFormats = list => {
+    const out = {};
+    library.groupSameCover(list).forEach(row => {
+      row.formats.forEach(f => { out[f] = (out[f] || 0) + 1; });
+    });
+    return out;
+  };
+  const visible = [];
+  const hidden = [];
   currentIndex.books.forEach(b => {
-    formats[b.format] = (formats[b.format] || 0) + 1;
-    if (hiddenStore.has(hiddenState, b.id)) {
-      hiddenCount++;
-      hiddenFormats[b.format] = (hiddenFormats[b.format] || 0) + 1;
-    } else {
-      visibleFormats[b.format] = (visibleFormats[b.format] || 0) + 1;
-    }
+    (hiddenStore.has(hiddenState, b.id) ? hidden : visible).push(b);
   });
+  const allGroups = library.groupSameCover(currentIndex.books);
+  const visibleGroups = library.groupSameCover(visible);
+  const hiddenGroups = library.groupSameCover(hidden);
   res.json({
-    count: currentIndex.books.length,
-    hiddenCount,
-    visibleCount: currentIndex.books.length - hiddenCount,
+    count: allGroups.length,
+    hiddenCount: hiddenGroups.length,
+    visibleCount: visibleGroups.length,
     scannedAt: currentIndex.scannedAt,
     lastScan: currentIndex.stats || null,
-    formats,
-    visibleFormats,
-    hiddenFormats,
+    formats: countFormats(currentIndex.books),
+    visibleFormats: countFormats(visible),
+    hiddenFormats: countFormats(hidden),
     converter: converter.isAvailable(),
     transform: transformer.available(),
     booksDir: cfg.booksDir,
@@ -726,7 +730,18 @@ app.get('/api/books', (req, res) => {
     const found = allShelves().find(c => c.id === collection);
     if (!found) return res.status(404).json({ error: '没有找到这个丛书' });
     const ids = new Set(found.bookIds);
-    books = books.filter(b => ids.has(b.id));
+    // 丛书里记的是某一份文件的 id。同一本书有好几种格式时，主条目会跟着阅读进度
+    // 换（这次在读 PDF，下次可能读 EPUB），那一份的 id 就变了——按「这本书的任意
+    // 一份在组里」来匹配，卡片才不会从丛书里凭空消失。
+    const mates = new Map();
+    library.groupSameCover(currentIndex.books).forEach(row => {
+      row.variants.forEach(v => mates.set(v.id, row.variants));
+    });
+    books = books.filter(b => {
+      if (ids.has(b.id)) return true;
+      const kin = mates.get(b.id) || [];
+      return kin.some(v => ids.has(v.id));
+    });
   }
   if (status) books = books.filter(b => bookStatus(b) === status);
   if (q) {
@@ -735,6 +750,33 @@ app.get('/api/books', (req, res) => {
       [b.title, b.author, b.path].some(v => String(v || '').toLowerCase().includes(needle))
     );
   }
+  // 一本《活着》常有 epub、pdf、txt 三个文件，封面是同一张。书架上一本书摆三遍
+  // 既占地方又难挑，这里按封面指纹并成一条，右上角列出全部格式。
+  // 必须在各种 filter 之后做：搜「pdf」或看某个丛书时，只剩该组里符合条件的成员，
+  // 合并出来的 formats 才不会凭空多出别的格式。
+  books = library.groupSameCover(books);
+  // 上次读到哪一份，就还用那份当主条目。合并默认把 epub 排最前，但读者可能一直在
+  // 读 PDF 那份——换掉上游会让卡片上的进度条当场归零，还找不到上次停在哪。
+  books = books.map(row => {
+    if (!row.variants || row.variants.length < 2) return row;
+    const hit = row.variants.find(v => {
+      const p = progress[v.id];
+      return p && (p.percent > 0 || p.updatedAt);
+    });
+    if (!hit || hit.id === row.id) return row;
+    const src = currentIndex.books.find(b => b.id === hit.id);
+    if (!src) return row;
+    return {
+      ...row,
+      id: src.id,
+      format: src.format,
+      size: src.size,
+      path: src.path,
+      coverFile: src.coverFile || row.coverFile,
+      formats: [src.format].concat(row.formats.filter(f => f !== src.format)),
+      variants: [hit].concat(row.variants.filter(v => v.id !== hit.id))
+    };
+  });
   // 「猜你想看」要用到阅读进度和搜索日志，所以在这里排，不进 library.sortBooks。
   // 高分在前（order=desc 为默认）；同分时最近读过的先，再按书名，同一套分册的
   // 卷次顺序不会被入库时间打乱。
@@ -1562,6 +1604,10 @@ app.post('/api/rescan', async (req, res) => {
 // files so /music-proxy/... is never mistaken for a public asset.
 app.use(musicProxy.middleware);
 
+// 独立设置页只在 /settings 这个地址上开。直接敲 /settings.html 会被下面的静态目录
+// 原样发出去，绕过 mustChangePassword 那道检查，所以先转回 /settings。
+app.get('/settings.html', (req, res) => res.redirect(301, '/settings'));
+
 app.use(express.static(path.join(ROOT, 'public'), { index: false }));
 app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 app.get('/reader', (req, res) => res.sendFile(path.join(ROOT, 'public', 'reader.html')));
@@ -1582,7 +1628,7 @@ app.get('/settings', (req, res) => {
     // 外网连这一关都到不了——guard 已经把 isOwner 撤了。
     return res.redirect('/login.html?step=change');
   }
-  res.sendFile(path.join(ROOT, 'public', 'index.html'));
+  res.sendFile(path.join(ROOT, 'public', 'settings.html'));
 });
 
 // Pull the schedule from persisted settings (compose env values are already

@@ -846,10 +846,18 @@ button.shelf-picker-row:hover { color: var(--amber); }
   transform: translateY(-4px);
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45), 0 16px 28px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--amber);
 }
-.format-tag {
+/* 一本书可能同时有 epub / pdf / txt，右上角竖着排开，一眼看出手上都有哪些版本。
+   只有一个格式时就只有一个标签，和原来位置一样。 */
+.format-tags {
   position: absolute;
   top: 8px;
   right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.format-tag {
   padding: 2px 6px;
   color: var(--paper);
   background: rgba(11, 18, 28, 0.72);
@@ -1217,6 +1225,13 @@ body.is-tidying .toast { bottom: 118px; }
 .book-sheet-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0 0 18px; font-size: 13px; }
 .book-sheet-meta dt { color: var(--dim); }
 .book-sheet-meta dd { margin: 0; color: var(--paper); font-family: var(--mono); font-size: 12px; word-break: break-all; }
+/* 一本书有好几种格式时，这一行是可点的：点哪个就用哪份文件打开。 */
+.book-sheet-meta dd a.sheet-fmt {
+  color: var(--paper);
+  border-bottom: 1px dotted var(--line);
+}
+.book-sheet-meta dd a.sheet-fmt:hover { color: var(--amber); border-bottom-color: var(--amber); }
+.book-sheet-meta dd a.sheet-fmt.is-primary { font-weight: 700; border-bottom-style: solid; }
 .book-sheet-actions { display: flex; gap: 10px; margin-top: auto; }
 .book-sheet-hint { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
 
@@ -1535,16 +1550,33 @@ body.has-player main { padding-bottom: 96px; }
   .crop-foot { padding-top: 10px; }
 }
 
-/* ---------- 管理入口：默认不存在 ----------
- * 这个站点一旦挂到公网，访客远多于主人。所以「刮削 / 整理 / 设置」默认不渲染，
- * 而不是渲染出来再禁用——看得见点不动比看不见更让人困惑。
- * 主人访问 /settings 输密码后，JS 给 <html> 加 .is-admin，这几个按钮才回来。
+/* ---------- 管理入口：默认灰着锁上 ----------
+ * 刮削、整理会动数据，访客不该用。这里不藏起来而是灰掉：书房能做什么看得见，
+ * 点不动。主人进过一次 /settings 并通过密码，JS 给 <html> 加 .is-admin，
+ * 刷新回来这两个按钮才恢复成正常颜色。
+ * 齿轮不在名单里——它就是进 /settings 的那道门，得一直能点。
  */
 html:not(.is-admin) #rescan,
 html:not(.is-admin) #select-mode,
-html:not(.is-admin) #settings-toggle,
 html:not(.is-admin) #empty-rescan {
-  display: none;
+  opacity: 0.4;
+  color: var(--dim);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+html:not(.is-admin) #rescan:hover,
+html:not(.is-admin) #select-mode:hover,
+html:not(.is-admin) #empty-rescan:hover {
+  color: var(--dim);
+  border-color: var(--line);
+}
+
+/* .ghost-btn[disabled] 原本按「处理中」给了 wait 光标，这里是锁住，不是忙着。 */
+html:not(.is-admin) #rescan[disabled],
+html:not(.is-admin) #select-mode[disabled],
+html:not(.is-admin) #empty-rescan[disabled] {
+  cursor: not-allowed;
 }
 
 /* ---------- 首次部署的提示条 ----------
@@ -1604,4 +1636,55 @@ html:not(.is-admin) #empty-rescan {
     bottom: 16px;
   }
   .pw-banner a { text-align: center; }
+}
+
+/* ---------- 独立设置页 /settings ----------
+ * 和侧边抽屉共用一份面板标记与一份脚本，区别只在排版：
+ * 这里去掉 fixed 定位和 420px 的侧栏宽度，收进一条 820px 的正文栏里。
+ */
+.settings-tag {
+  margin-left: 2px;
+  padding: 1px 7px;
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 3px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1.5;
+}
+
+.settings-main {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 26px 24px 72px;
+}
+
+body.settings-page .drawer {
+  position: static;
+  width: auto;
+  max-width: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3);
+}
+
+/* 抽屉里靠内层滚动，整页交给浏览器滚，别出双滚动条。 */
+body.settings-page .drawer-body { overflow: visible; }
+
+/* 面板很长，保存按钮跟着视口底部，改完随手就能按。 */
+body.settings-page .drawer-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--night-800);
+  border-radius: 0 0 4px 4px;
+}
+
+.settings-note { color: var(--dim); font-size: 12.5px; }
+
+.back-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (max-width: 620px) {
+  .settings-main { padding: 14px 12px 56px; }
+  .settings-tag { display: none; }
+  .settings-note { display: none; }
 }

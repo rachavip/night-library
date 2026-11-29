@@ -111,6 +111,15 @@
     return '/api/book/' + esc(book.id) + '/cover' + (book.coverFile ? '?v=' + esc(book.coverFile) : '');
   }
 
+  // 同一本书的多种格式在服务端已经并成一条，这里把 formats 全列出来：
+  // 一个封面右上角挂「EPUB / PDF」，点进去默认打开排最前的那个。
+  function formatTags(book) {
+    var list = (book.formats && book.formats.length) ? book.formats : [book.format];
+    return '<span class="format-tags">' + list.map(function (f) {
+      return '<span class="format-tag">' + esc(String(f || '').toUpperCase()) + '</span>';
+    }).join('') + '</span>';
+  }
+
   function card(book) {
     var percent = pct(book);
     // Open in a new tab so an embedded music player on the shelf keeps
@@ -124,28 +133,38 @@
     var dataId = ' data-id="' + esc(book.id) + '"';
     var cover = '<span class="cover"><span class="pick" aria-hidden="true">✓</span>' +
       '<img src="' + coverUrl(book) + '" alt="" loading="lazy" draggable="false">' +
-      '<span class="format-tag">' + esc(book.format.toUpperCase()) + '</span>' +
+      formatTags(book) +
       (book.hidden ? '<span class="putaway-tag">已收起</span>' : '') +
       '<span class="cover-more" role="button" tabindex="0" data-id="' + esc(book.id) +
       '" aria-label="查看《' + esc(book.title) + '》的详情与单独刮削">⋯</span></span>';
     var title = '<span class="book-title">' + esc(book.title || '未命名') + '</span>';
     var author = '<span class="book-author">' + esc(book.author || '佚名') + '</span>';
     var progress = '<span class="progress-line"><i style="width:' + percent + '%"></i></span>';
-    // 按「猜你想看」排的时候，鼠标停在书上能看见它凭什么排这么前。
-    var why = (state.sort === 'guess' && book.taste && book.taste.why)
-      ? ' title="' + esc('猜你想看：' + book.taste.why) + '"'
-      : '';
+    // 悬停先给全名：书名在卡片上常被 CSS 截断，鼠标停上去才知道完整叫什么。
+    // 原来这里塞的是「猜你想看」的排序理由（比如「科幻 ×12」），跟书名完全不是一回事，
+    // 看着像另一本书。理由挪到详情面板里单独一行「排序」。
+    var tip = (book.title || '未命名') + (book.author ? ' · ' + book.author : '');
+    var why = ' title="' + esc(tip) + '"';
 
     if (state.view === 'list') {
       var mark = book.status === 'finished' ? '读完' : (percent ? percent + '%' : '未读');
       return '<a class="' + cls + '" href="' + href + '"' + target + ' draggable="false"' + dataId + why + ' aria-label="阅读《' + esc(book.title) + '》">' +
         cover + title + author +
-        '<span class="list-format">' + esc(book.format.toUpperCase()) + '</span>' +
+        '<span class="list-format">' + esc(((book.formats && book.formats.length) ? book.formats : [book.format]).join(' · ').toUpperCase()) + '</span>' +
         '<span class="list-progress">' + mark + '</span>' +
         '</a>';
     }
     return '<a class="' + cls + '" href="' + href + '"' + target + ' draggable="false"' + dataId + why + ' aria-label="阅读《' + esc(book.title) + '》">' +
       cover + title + author + progress + '</a>';
+  }
+
+  // 书架上一条卡片，硬盘上可能躺着 epub / pdf / txt 三份。隐藏这类动作要落到每一份上，
+  // 否则收起一张卡片，另一份又把同一本书顶回来，看着像没生效。
+  function variantIds(book) {
+    if (!book) return [];
+    var list = (book.variants || []).map(function (v) { return v.id; });
+    if (book.id && list.indexOf(book.id) < 0) list.unshift(book.id);
+    return list.length ? list : [book.id];
   }
 
   async function renderBooks() {
@@ -1021,8 +1040,21 @@
     // 隐藏是单本也能做的动作，文案跟着当前状态走，点一下就是反向操作。
     sheetHide.textContent = book.hidden ? '取消隐藏' : '隐藏';
 
+    // 合并后的条目手上可能有好几种格式。默认打开的那份加粗，其余点一下换一份打开——
+    // 想看扫描版 PDF 的插图，不必去文件夹里翻。
+    var variantList = (book.variants && book.variants.length) ? book.variants : null;
+    var fmtCell = ((book.formats && book.formats.length) ? book.formats : [book.format]).map(function (f) {
+      var label = String(f || '').toUpperCase();
+      if (!variantList) return label;
+      var v = variantList.find(function (x) { return x.format === f; });
+      if (!v) return label;
+      return '<a class="sheet-fmt' + (v.id === book.id ? ' is-primary' : '') +
+        '" href="/reader?id=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
+        label + '</a>';
+    }).join(' / ');
+
     var rows = [
-      ['格式', (book.format || '').toUpperCase()],
+      ['格式', fmtCell, true],
       ['大小', sizeText(book.size)],
       ['状态', STATUS_LABEL[book.status] || '未读'],
       ['路径', book.path || ''],
@@ -1034,8 +1066,14 @@
     if (book.progress && book.progress.finishedAt) {
       rows.push(['读完于', new Date(book.progress.finishedAt).toLocaleDateString('zh-CN')]);
     }
+    // 「猜你想看」凭什么把它排这么前，在这儿说清楚。原来塞在悬停提示里，
+    // 提示显示的是「科幻 ×12」这种词，看着像另一本书的名字。
+    if (book.taste && book.taste.why) {
+      rows.push(['排序', '猜你想看：' + book.taste.why]);
+    }
     sheetMeta.innerHTML = rows.map(function (r) {
-      return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>';
+      // 第三位是「这段是现成的 HTML」标记：格式那一行里带三种格式的链接。
+      return '<dt>' + esc(r[0]) + '</dt><dd>' + (r[2] ? r[1] : esc(r[1])) + '</dd>';
     }).join('');
 
     var notes = [];
@@ -1343,7 +1381,7 @@
     var name = book.title || '未命名';
     sheetHide.disabled = true;
     try {
-      await send('/api/books/hide', 'POST', { ids: [book.id], hidden: want });
+      await send('/api/books/hide', 'POST', { ids: variantIds(book), hidden: want });
       toast(want ? '已隐藏《' + name + '》，顶部格式条最右的「隐藏」里能找到' : '已取消隐藏《' + name + '》');
       closeSheet();
       await renderStats();
@@ -1404,15 +1442,20 @@
   }
 
   async function hideSelected(hidden) {
-    var ids = Array.from(state.selected);
+    // 选中的是卡片，一次要收起的是这张卡片背后的每一份文件。
+    var picked = state.selected.size;
+    var ids = [];
+    Array.from(state.selected).forEach(function (id) {
+      variantIds(booksById[id]).forEach(function (v) { if (ids.indexOf(v) < 0) ids.push(v); });
+    });
     if (!ids.length) return;
     try {
       var r = await send('/api/books/hide', 'POST', { ids: ids, hidden: hidden });
+      // changed 数的是文件份数，一套三格式的书会算三次，不能拿来和卡片数相减。
       if (hidden) {
-        var skipped = ids.length - (r.changed || 0);
-        toast('已隐藏 ' + ids.length + ' 本' + (skipped > 0 ? '（其中 ' + skipped + ' 本本来就在隐藏里）' : ''));
+        toast(r.changed ? '已隐藏 ' + picked + ' 本' : '选中的书本来就在隐藏里');
       } else {
-        toast('已取消隐藏 ' + ids.length + ' 本');
+        toast('已取消隐藏 ' + picked + ' 本');
       }
       state.selected.clear();
       await renderStats();
@@ -1846,18 +1889,33 @@
     document.body.appendChild(bar);
   }
 
+  /**
+   * 刮削、整理会动数据，只有验过密码的人能用。这里不是把它们藏起来，而是灰着锁上：
+   * 访客看得见书房能做什么，点不动。进过一次 /settings 拿到票据，刷新就恢复。
+   * 光靠 CSS 灰掉不够——按钮还在，键盘和脚本照样能点，所以真 disabled。
+   */
+  function lockAdminButtons() {
+    var list = [rescanBtn, selectModeBtn, document.getElementById('empty-rescan')];
+    list.forEach(function (btn) {
+      if (!btn) return;
+      btn.disabled = true;
+      btn.title = '先在设置里验证管理员密码';
+    });
+  }
+
   // 管理入口只在登录后出现。CSS 默认把它们藏起来，这里负责把主人的那份还回去；
   // 顺带处理 /settings 这个地址——从那儿进来，落地就该是设置抽屉。
   fetch('/api/auth/status', { credentials: 'same-origin' })
     .then(function (res) { return res.ok ? res.json() : null; })
     .then(function (status) {
-      if (!status) return;
+      if (!status) { lockAdminButtons(); return; }
       // 还没改默认密码：这时候不是「没登录」，是「权限被冻结」，得先引导去改。
       if (status.mustChangePassword) {
         showPasswordBanner();
+        lockAdminButtons();
         return;
       }
-      if (!status.admin) return;
+      if (!status.admin) { lockAdminButtons(); return; }
       document.documentElement.classList.add('is-admin');
       if (location.pathname === '/settings') {
         document.dispatchEvent(new CustomEvent('nl:open-settings'));

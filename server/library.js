@@ -1182,6 +1182,92 @@ function sortBooks(books, sort, order) {
   });
 }
 
+/* ---------- 同一本书的多种格式：封面并成一条 ----------
+ * 一本《活着》常有 epub、pdf、txt 三个文件，封面图是同一张。书架上一本书摆三遍，
+ * 既占地方又难挑。这里按封面指纹把它们并成一条，右上角列出全部格式。
+ *
+ * 只认封面是不够的：一整套书共用一张模板封面是真实存在的情况，那样会把 30 本并成
+ * 1 本。所以还要书名骨架对得上——去掉括号里的作者卷标、只留字母数字、数字抹成 #。
+ * 「三体.epub」与「三体（刘慈欣）.pdf」抹完都是「三体」；「第1册」「第2册」抹完是
+ * 「第#册」，不会被并到一起。
+ */
+
+// 点击默认打开哪个：能重排版的在前，扫描件排最后。
+const FORMAT_RANK = { epub: 0, azw3: 1, mobi: 2, pdf: 3, txt: 4 };
+
+function titleBone(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/[（(【\[〔].*?[）)】\]〕]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\d+/g, '#');
+}
+
+// 标题里的数字串。数字不同就不是同一本：「第1册 / 第2册」「三体 / 三体2」
+// 抹成骨架后长一个样，只看骨架会把上下册并成一本。
+function digitsOf(text) {
+  const m = String(text || '').match(/\d+/g);
+  return m ? m.join(',') : '';
+}
+
+// 同一个封面之下，怎么判断两条记录是同一本。
+// 只认书名：封面相同 + 标题骨架相同（或一方是另一方的子串）。
+// 不再拿「作者相同」当证据——同一位作者的照片当封面，会把整套书并成一本。
+function sameWork(a, b) {
+  if (digitsOf(a.title) !== digitsOf(b.title)) return false;
+  const ba = titleBone(a.title);
+  const bb = titleBone(b.title);
+  if (!ba || !bb) return false;
+  if (ba === bb) return true;
+  const short = ba.length <= bb.length ? ba : bb;
+  const long = short === ba ? bb : ba;
+  // 单个字太容易撞，要求至少两个字；「三体」和「三体全集」算同一本。
+  return short.length >= 2 && long.includes(short);
+}
+
+function withFormats(group) {
+  const sorted = group.slice().sort((a, b) => {
+    const ra = FORMAT_RANK[a.format] != null ? FORMAT_RANK[a.format] : 9;
+    const rb = FORMAT_RANK[b.format] != null ? FORMAT_RANK[b.format] : 9;
+    if (ra !== rb) return ra - rb;
+    return (b.size || 0) - (a.size || 0);
+  });
+  const primary = sorted[0];
+  const formats = [];
+  const variants = [];
+  for (const b of sorted) {
+    if (formats.indexOf(b.format) < 0) formats.push(b.format);
+    variants.push({ id: b.id, format: b.format, size: b.size || 0, path: b.path });
+  }
+  return Object.assign({}, primary, { formats, variants, mergedCount: group.length });
+}
+
+/**
+ * 把一批书按「同一本书」压成一条，返回可直接下发的书架条目。
+ *
+ * 没有封面指纹的书（没封面、或者借了整个目录的共用封面）一律单独一条：
+ * 指纹是唯一的证据，缺了它就不猜。宁可多一条，也不把不相干的书并到一起。
+ */
+function groupSameCover(books) {
+  const out = [];
+  const buckets = new Map();
+  for (const b of books) {
+    const hash = b.coverHash;
+    if (!hash) { out.push([b]); continue; }
+    let groups = buckets.get(hash);
+    if (!groups) { groups = []; buckets.set(hash, groups); }
+    let hit = null;
+    for (const g of groups) {
+      if (sameWork(g[0], b)) { hit = g; break; }
+    }
+    if (hit) { hit.push(b); continue; }
+    const fresh = [b];
+    groups.push(fresh);
+    out.push(fresh);
+  }
+  return out.map(withFormats);
+}
+
 module.exports = {
   SUPPORTED,
   scan,
@@ -1191,6 +1277,7 @@ module.exports = {
   loadProgress,
   saveProgress,
   sortBooks,
+  groupSameCover,
   hashId,
   isValidUtf8,
   guessFromFilename,
