@@ -1055,17 +1055,18 @@
 
     // 合并后的条目手上可能有好几种格式。默认打开的那份加粗，其余点一下换一份打开——
     // 想看扫描版 PDF 的插图，不必去文件夹里翻。
-    // 同一格式有多份时（一本大字号 PDF、一本小字号 PDF），每份都列出来，
-    // label 带序号、后面跟体积，才分得清点哪个。
+    // 同一格式有多份时（一本大字号 PDF、一本小字号 PDF），每份都列出来才有入口，
+    // 但体积不摆在正文里：六个「87 MB」能把这一行撑成三行。份数用 (1)(2) 表示，
+    // 体积放进悬停提示，想知道哪份大再停一下看。
     var variantList = (book.variants && book.variants.length) ? book.variants : null;
     var fmtCell;
     if (variantList) {
       fmtCell = variantList.map(function (v) {
         var label = String(v.format || '').toUpperCase() + (v.nth ? '(' + v.nth + ')' : '');
-        var note = v.nth && v.size ? ' <em>' + esc(sizeText(v.size)) + '</em>' : '';
-        return '<a class="sheet-fmt' + (v.id === book.id ? ' is-primary' : '') +
-          '" href="/reader?id=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
-          esc(label) + note + '</a>';
+        var hint = v.nth && v.size ? ' title="' + esc(label + '，' + sizeText(v.size)) + '"' : '';
+        return '<a class="sheet-fmt' + (v.id === book.id ? ' is-primary' : '') + '"' + hint +
+          ' href="/reader?id=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
+          esc(label) + '</a>';
       }).join(' / ');
     } else {
       fmtCell = ((book.formats && book.formats.length) ? book.formats : [book.format])
