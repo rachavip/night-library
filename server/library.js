@@ -865,7 +865,7 @@ async function buildBook(entry, cfg, folder, previous, preStat, coverSet, preGue
   // Incremental rescan: an unchanged file never reaches a parser or Calibre.
   if (canReuse(previous, stat, coverSet, guessed)) {
     const rec = { ...previous, id, format: ext, path: rel, folder };
-    // 老记录还没有封面指纹：就地补算一次，不用为了这个字段把整本书重刮一遍。
+    // 老记录还没有封面指纹：就地补算一次，不用为了这个字段把整本书重扫一遍。
     // 共用封面（一整个文件夹用同一张图）不算，它证明不了任何一本书的身份。
     if (!rec.coverHash && rec.coverFile && !rec.coverShared) {
       rec.coverHash = await coverHashOf(cfg.coverDir, rec.coverFile);
@@ -1210,6 +1210,15 @@ function digitsOf(text) {
   return m ? m.join(',') : '';
 }
 
+// 括号里只写了一个年份的，是版本备注，不参与「同一本」的比较：
+// 「…人文科技套装(全21册) - 老子… (2022).azw3」和同一本不带 (2022) 的副本，
+// 整串数字去比就是 21,2022 与 21，白白拆成两条。
+// 只排除「括号里就一个年份」，其他数字照比——「山海经」的 2016 版和 2015 版
+// 是两本不同的书，年份不带括号，依旧分得开。
+function digitsForCompare(text) {
+  return digitsOf(String(text || '').replace(/[（(]\s*(?:19|20)\d{2}\s*年?\s*[）)]/g, ''));
+}
+
 // 同一个封面之下，怎么判断两条记录是同一本。
 // 只认书名：封面相同 + 标题骨架相同（或一方是另一方的子串）。
 // 不再拿「作者相同」当证据——同一位作者的照片当封面，会把整套书并成一本。
@@ -1225,6 +1234,86 @@ function sameWork(a, b) {
   return short.length >= 2 && long.includes(short);
 }
 
+// 目录 + 去掉扩展名的主文件名，统一小写与 Unicode 归一化。
+// 这是判断「同一本书」最硬的一条证据：epub / azw3 / mobi 的书名作者写在文件内部，
+// 扫描只能照抄，用户改不动；只有文件名是他亲手整理的。
+// 所以「半小时漫画大套装（共10册）（…）.epub」和「…）.pdf」一定是一本——
+// 共10册 / 共12册 / 共16册 的主名不同，照样各算一本，不会被串成一本。
+function stemKey(book) {
+  const rel = String(book.path || '');
+  if (!rel) return '';
+  const slash = rel.lastIndexOf('/');
+  const dot = rel.lastIndexOf('.');
+  const stem = dot > slash ? rel.slice(0, dot) : rel;
+  return stem.normalize('NFC').trim().toLowerCase();
+}
+
+// stemKey 的「目录」与「文件名」两半，后面几个判定都只该看文件名。
+function splitStem(book) {
+  const stem = stemKey(book);
+  const slash = stem.lastIndexOf('/');
+  return {
+    dir: slash >= 0 ? stem.slice(0, slash + 1) : '',
+    name: slash >= 0 ? stem.slice(slash + 1) : stem
+  };
+}
+
+/**
+ * 目录 + 文件名里第一个左括号之前的那段。
+ *
+ * 书名后面的括号里多半是宣传语或版本备注，同一本书的两个副本常常只差这一段：
+ * 「…畅销数百万册！.pdf」和「…畅销数百万册！).pdf」。所以判断「是不是同一本」
+ * 时把它整段忽略，只认括号前的主名。
+ *
+ * 但光靠主名不够：「半小时漫画大套装（共10册）」和「（共12册）」去掉括号一模一样，
+ * 却是两套书。所以还要叠加两个限定，见 boneKey。
+ */
+function stemHead(book) {
+  const { name } = splitStem(book);
+  return name.replace(/[（(【\[〔].*$/, '').trim();
+}
+
+function stemBone(book) {
+  const { dir } = splitStem(book);
+  const head = stemHead(book);
+  if (head.length < 2) return '';
+  return dir + head;
+}
+
+// 括号里的卷标：「(上)」「(下)」「(第2册)」「(前4部)」。
+// 三体(上) 和 三体(下) 去掉括号一个样，靠它挡住；「西游八十一案(前4部)」和
+// 「西游八十一案(4)」也是两回事——一个是四部合集、一个是单本第四部。
+function parenVolTag(book) {
+  const { name } = splitStem(book);
+  const found = [];
+  const re = /[（(【\[〔]([^）)】\]〕]*)/g;
+  let m;
+  while ((m = re.exec(name))) {
+    const t = m[1].match(/[上下中]|(?:第|前|后|全|共)?\s*[一二三四五六七八九十百\d]+\s*[册卷部集篇]/g);
+    if (t) found.push(t.join(''));
+  }
+  return found.join('|');
+}
+
+/**
+ * 「像同一本」的宽松键：主名相同 + 主名里的数字串相同 + 括号卷标相同。
+ *
+ * 中国经典名著那三份：主名都是「中国经典古典名著套装20册」，数字都是 20，
+ * 括号里没有卷标 → 键相同，并成一条，两个 PDF 标成 PDF(1)/PDF(2)。
+ * 半小时漫画那三套：主名都是「半小时漫画大套装」，但数字是 10 / 12 / 16
+ * → 键不同，各算一本。
+ *
+ * 数字照旧全线比较，只把「括号里单独一个年份」当作版本备注跳过：
+ * 同一本书的两个副本常常只差这一截。括号里真正决定「是不是同一套」的
+ * 数字（共10册 / 第2部）由 parenVolTag 负责。
+ */
+function boneKey(book) {
+  const bone = stemBone(book);
+  if (!bone) return '';
+  const { name } = splitStem(book);
+  return bone + '\u0001' + digitsForCompare(name) + '\u0001' + parenVolTag(book);
+}
+
 function withFormats(group) {
   const sorted = group.slice().sort((a, b) => {
     const ra = FORMAT_RANK[a.format] != null ? FORMAT_RANK[a.format] : 9;
@@ -1233,11 +1322,26 @@ function withFormats(group) {
     return (b.size || 0) - (a.size || 0);
   });
   const primary = sorted[0];
+  // 同一格式可能有不止一份：同一本书的「大字号版」和「小字号版」两个 PDF，
+  // 内容一样、页码和体积不同。这种不能当成一种格式合掉，得各自留个入口，
+  // 界面上标成 PDF(1) / PDF(2) 才分得清点哪个。
+  const counts = {};
+  sorted.forEach(b => { counts[b.format] = (counts[b.format] || 0) + 1; });
+  const seen = {};
   const formats = [];
   const variants = [];
   for (const b of sorted) {
     if (formats.indexOf(b.format) < 0) formats.push(b.format);
-    variants.push({ id: b.id, format: b.format, size: b.size || 0, path: b.path });
+    seen[b.format] = (seen[b.format] || 0) + 1;
+    const dup = counts[b.format] > 1;
+    variants.push({
+      id: b.id,
+      format: b.format,
+      size: b.size || 0,
+      path: b.path,
+      nth: dup ? seen[b.format] : 0,
+      dupTotal: dup ? counts[b.format] : 0
+    });
   }
   return Object.assign({}, primary, { formats, variants, mergedCount: group.length });
 }
@@ -1245,24 +1349,55 @@ function withFormats(group) {
 /**
  * 把一批书按「同一本书」压成一条，返回可直接下发的书架条目。
  *
- * 没有封面指纹的书（没封面、或者借了整个目录的共用封面）一律单独一条：
- * 指纹是唯一的证据，缺了它就不猜。宁可多一条，也不把不相干的书并到一起。
+ * 两层证据，从硬到软：
+ *   1. 同一目录下主文件名相同（只有扩展名不同）。文件名是用户亲手改的，
+ *      而 epub/azw3/mobi 内部的元数据他改不了，所以这条最可靠。
+ *   2. 封面指纹相同 + 书名对得上。用于「同一本却改了名、分放两个目录」这种情况。
+ *
+ * 第二层缺指纹就不猜（没封面、或借了整个目录的共用封面），宁可多一条，
+ * 也不把不相干的书并到一起。
  */
 function groupSameCover(books) {
   const out = [];
-  const buckets = new Map();
+  const buckets = new Map();   // 封面指纹 → 组列表
+  const byStem = new Map();    // 目录+完整主文件名 → 组
+  const byBone = new Map();    // 目录+括号前主名+数字+卷标 → 组
+
+  // 一组里可能收进不止一个文件名（比如先按封面并了两本、后来又有同名的第三份），
+  // 所以每个成员都把它的两个键指到这组上，后面的文件就能直接归队。
+  const remember = (group, book) => {
+    const stem = stemKey(book);
+    if (stem && !byStem.has(stem)) byStem.set(stem, group);
+    const key = boneKey(book);
+    if (key && !byBone.has(key)) byBone.set(key, group);
+  };
+
   for (const b of books) {
+    const stem = stemKey(b);
+    const exact = stem ? byStem.get(stem) : null;
+    if (exact) { exact.push(b); continue; }
+
+    const key = boneKey(b);
+    const loose = key ? byBone.get(key) : null;
+    if (loose) { loose.push(b); continue; }
+
     const hash = b.coverHash;
-    if (!hash) { out.push([b]); continue; }
+    if (!hash) {
+      const fresh = [b];
+      remember(fresh, b);
+      out.push(fresh);
+      continue;
+    }
     let groups = buckets.get(hash);
     if (!groups) { groups = []; buckets.set(hash, groups); }
     let hit = null;
     for (const g of groups) {
       if (sameWork(g[0], b)) { hit = g; break; }
     }
-    if (hit) { hit.push(b); continue; }
+    if (hit) { hit.push(b); remember(hit, b); continue; }
     const fresh = [b];
     groups.push(fresh);
+    remember(fresh, b);
     out.push(fresh);
   }
   return out.map(withFormats);
@@ -1278,6 +1413,9 @@ module.exports = {
   saveProgress,
   sortBooks,
   groupSameCover,
+  stemKey,
+  stemBone,
+  boneKey,
   hashId,
   isValidUtf8,
   guessFromFilename,

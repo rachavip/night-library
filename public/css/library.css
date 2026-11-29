@@ -1232,6 +1232,13 @@ body.is-tidying .toast { bottom: 118px; }
 }
 .book-sheet-meta dd a.sheet-fmt:hover { color: var(--amber); border-bottom-color: var(--amber); }
 .book-sheet-meta dd a.sheet-fmt.is-primary { font-weight: 700; border-bottom-style: solid; }
+/* 同格式多份时跟在后面的体积，用淡色小字，别抢了格式名。 */
+.book-sheet-meta dd a.sheet-fmt em {
+  font-style: normal;
+  color: var(--dim);
+  font-size: 11px;
+  font-family: var(--mono);
+}
 .book-sheet-actions { display: flex; gap: 10px; margin-top: auto; }
 .book-sheet-hint { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
 
@@ -1551,10 +1558,10 @@ body.has-player main { padding-bottom: 96px; }
 }
 
 /* ---------- 管理入口：默认灰着锁上 ----------
- * 刮削、整理会动数据，访客不该用。这里不藏起来而是灰掉：书房能做什么看得见，
+ * 扫描、整理会动数据，访客不该用。这里不藏起来而是灰掉：书房能做什么看得见，
  * 点不动。主人进过一次 /settings 并通过密码，JS 给 <html> 加 .is-admin，
  * 刷新回来这两个按钮才恢复成正常颜色。
- * 齿轮不在名单里——它就是进 /settings 的那道门，得一直能点。
+ * 首页顶栏没有设置入口，/settings 只能从地址栏进。
  */
 html:not(.is-admin) #rescan,
 html:not(.is-admin) #select-mode,
@@ -1580,8 +1587,8 @@ html:not(.is-admin) #empty-rescan[disabled] {
 }
 
 /* ---------- 首次部署的提示条 ----------
- * 密码还是 admin 的时候，管理权是冻结的，所以顶栏一个按钮都不出现。
- * 要是不说一句，主人只会觉得「我的设置按钮去哪了」。
+ * 密码还是 admin 的时候，管理权是冻结的，扫描与整理都是灰的。
+ * 顶栏没有设置入口，要是不说一句，主人根本不知道该去哪儿改密码。
  * 这条浮在底部，改完密码就再也不出现。
  */
 .pw-banner {

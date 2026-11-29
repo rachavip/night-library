@@ -179,8 +179,8 @@
 
   function openSettings() {
     closePanel();
-    var btn = document.getElementById('settings-toggle');
-    if (btn) btn.click();
+    // 首页顶栏没有设置入口了，设置页只能直接访问。这里硬跳过去。
+    location.href = '/settings';
   }
 
   function popout() {

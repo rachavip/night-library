@@ -725,14 +725,14 @@
 
       // Folder changes only take effect after a rescan - do it automatically.
       if (beforeFolders !== JSON.stringify(folders.slice().sort())) {
-        toastFn('文件夹已更新，正在刮削…');
+        toastFn('文件夹已更新，正在扫描…');
         var scanRes = await fetch('/api/rescan', { method: 'POST' });
         var scanData = await scanRes.json();
         if (scanRes.ok && scanData.ok) {
-          toastFn('刮削完成，共 ' + scanData.count + ' 册');
+          toastFn('扫描完成，共 ' + scanData.count + ' 册');
           if (window.nightBooks) window.nightBooks.refresh();
         } else {
-          toastFn((scanData && scanData.error) || '刮削失败，请手动点一次刮削');
+          toastFn((scanData && scanData.error) || '扫描失败，请手动点一次扫描');
         }
       } else {
         toastFn('设置已保存');
@@ -745,8 +745,8 @@
   }
 
   /* events */
-  // 顶栏齿轮现在是个指向 /settings 的链接，不再由这里开抽屉；整页模式也没有
-  // settings-close / settings-cancel，逐个判空。
+  // 首页顶栏不再放设置入口，/settings 只能直接从地址栏进，所以这里没有齿轮可绑。
+  // 整页模式也没有 settings-close / settings-cancel，逐个判空。
   document.addEventListener('nl:open-settings', openDrawer);
   var closeBtn = el('settings-close');
   if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
@@ -797,7 +797,7 @@
       folders.push(data.path);
       renderFolders();
       el('folder-input').value = '';
-      out.textContent = '已添加，保存后会自动刮削';
+      out.textContent = '已添加，保存后会自动扫描';
       out.className = 'folder-result ok';
     } catch (e) {
       out.textContent = '检查失败：' + e.message;

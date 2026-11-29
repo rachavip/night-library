@@ -41,14 +41,13 @@
         <button type="button" data-view="grid" aria-pressed="true">书架</button>
         <button type="button" data-view="list" aria-pressed="false">列表</button>
       </div>
-      <button class="ghost-btn" id="rescan">刮削</button>
+      <button class="ghost-btn" id="rescan">扫描</button>
       <button class="ghost-btn" id="select-mode" aria-pressed="false" title="批量隐藏或归入丛书">整理</button>
       <div class="mini-player" role="group" aria-label="音乐控制">
         <button type="button" class="mini-player-btn" id="music-prev" title="聚焦播放器（上一曲请用播放器里的按钮）" aria-label="上一曲（聚焦播放器）">⏮</button>
         <button type="button" class="mini-player-btn is-primary" id="music-toggle" title="打开音乐" aria-label="打开音乐" aria-pressed="false">▶</button>
         <button type="button" class="mini-player-btn" id="music-next" title="聚焦播放器（下一曲请用播放器里的按钮）" aria-label="下一曲（聚焦播放器）">⏭</button>
       </div>
-      <a class="ghost-btn icon-btn" id="settings-toggle" href="/settings" title="设置（需要管理员密码）" aria-label="打开设置页">⚙</a>
       <a class="repo-link" href="https://github.com/rachavip/night-library" target="_blank" rel="noopener noreferrer" title="项目主页（GitHub）" aria-label="打开项目主页（GitHub）">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/></svg>
         <span>GitHub</span>
@@ -139,8 +138,8 @@
         <div class="shelf grid" id="shelf" aria-live="polite"></div>
         <div class="empty" id="empty" hidden>
           <h2>这一格还空着</h2>
-          <p>把书放进挂载的文件夹，再点一次「刮削」就会出现在书架。</p>
-          <button class="ghost-btn" type="button" id="empty-rescan">重新刮削</button>
+          <p>把书放进挂载的文件夹，再点一次「扫描」就会出现在书架。</p>
+          <button class="ghost-btn" type="button" id="empty-rescan">重新扫描</button>
         </div>
       </div>
     </div>
@@ -192,9 +191,9 @@
       </div>
       <div class="book-sheet-actions">
         <button type="button" class="ghost-btn" id="book-sheet-open">打开阅读</button>
-        <button type="button" class="primary-btn" id="book-sheet-rescan">重新刮削这本</button>
+        <button type="button" class="primary-btn" id="book-sheet-rescan">重新扫描这本</button>
       </div>
-      <p class="book-sheet-hint">重新刮削会丢掉这本书的缓存，重新读取文件本身的标题、作者和封面，不会跳过。</p>
+      <p class="book-sheet-hint">重新扫描会丢掉这本书的缓存，重新读取文件本身的标题、作者和封面，不会跳过。</p>
     </div>
   </div>
 
@@ -256,7 +255,7 @@
 
       <section class="setting-group">
         <div class="group-head"><h3>电子书文件夹</h3><span class="hint-inline" id="folder-count"></span></div>
-        <p class="hint">填写 NAS 上书籍所在的绝对路径（容器内路径需一致，飞牛上一般是 /vol1/1000/…）。可添加多个，改完点「刮削」即可收录。</p>
+        <p class="hint">填写 NAS 上书籍所在的绝对路径（容器内路径需一致，飞牛上一般是 /vol1/1000/…）。可添加多个，改完点「扫描」即可收录。</p>
         <ul class="folder-list" id="folder-list"></ul>
         <div class="folder-add">
           <input id="folder-input" type="text" placeholder="/vol1/1000/EBook" aria-label="新增电子书文件夹路径">
@@ -266,14 +265,14 @@
       </section>
 
       <section class="setting-group">
-        <div class="group-head"><h3>自动刮削</h3></div>
-        <p class="hint">新书入库后自动更新书架；随时可用顶栏「刮削」手动触发。</p>
+        <div class="group-head"><h3>自动扫描</h3></div>
+        <p class="hint">新书入库后自动更新书架；随时可用顶栏「扫描」手动触发。</p>
         <label class="check-field">
           <input id="scan-on-start" type="checkbox">
-          <span>每次启动时刮削一次</span>
+          <span>每次启动时扫描一次</span>
         </label>
-        <label class="field">每隔多少分钟刮削<input id="scan-interval" type="number" min="0" max="10080" step="1" inputmode="numeric" placeholder="60"></label>
-        <p class="hint" id="scan-interval-hint">填 0 关闭定时，只在启动和手动点击时刮削。</p>
+        <label class="field">每隔多少分钟扫描<input id="scan-interval" type="number" min="0" max="10080" step="1" inputmode="numeric" placeholder="60"></label>
+        <p class="hint" id="scan-interval-hint">填 0 关闭定时，只在启动和手动点击时扫描。</p>
         <p class="hint env-hint" id="scan-env-hint" hidden>当前调度由 docker-compose.yml 指定，优先级高于此处。要改请改 compose 后执行 docker compose up -d。</p>
       </section>
 

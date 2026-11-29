@@ -113,10 +113,23 @@
 
   // 同一本书的多种格式在服务端已经并成一条，这里把 formats 全列出来：
   // 一个封面右上角挂「EPUB / PDF」，点进去默认打开排最前的那个。
-  function formatTags(book) {
+  // 同一格式有两份以上时（同一本书的「大字号版」和「小字号版」两个 PDF）
+  // 不展开成 PDF(1)/PDF(2)——那样一本合集能挂到六个角标，把封面糊掉一半。
+  // 角标只报「有几种、每种几份」，具体挑哪一份在详情面板里点。
+  function formatLabels(book) {
     var list = (book.formats && book.formats.length) ? book.formats : [book.format];
-    return '<span class="format-tags">' + list.map(function (f) {
-      return '<span class="format-tag">' + esc(String(f || '').toUpperCase()) + '</span>';
+    var vs = book.variants || [];
+    var counts = {};
+    vs.forEach(function (v) { counts[v.format] = (counts[v.format] || 0) + 1; });
+    return list.map(function (f) {
+      var n = counts[f] || 1;
+      return String(f || '').toUpperCase() + (n > 1 ? '×' + n : '');
+    });
+  }
+
+  function formatTags(book) {
+    return '<span class="format-tags">' + formatLabels(book).map(function (s) {
+      return '<span class="format-tag">' + esc(s) + '</span>';
     }).join('') + '</span>';
   }
 
@@ -136,7 +149,7 @@
       formatTags(book) +
       (book.hidden ? '<span class="putaway-tag">已收起</span>' : '') +
       '<span class="cover-more" role="button" tabindex="0" data-id="' + esc(book.id) +
-      '" aria-label="查看《' + esc(book.title) + '》的详情与单独刮削">⋯</span></span>';
+      '" aria-label="查看《' + esc(book.title) + '》的详情与单独扫描">⋯</span></span>';
     var title = '<span class="book-title">' + esc(book.title || '未命名') + '</span>';
     var author = '<span class="book-author">' + esc(book.author || '佚名') + '</span>';
     var progress = '<span class="progress-line"><i style="width:' + percent + '%"></i></span>';
@@ -150,7 +163,7 @@
       var mark = book.status === 'finished' ? '读完' : (percent ? percent + '%' : '未读');
       return '<a class="' + cls + '" href="' + href + '"' + target + ' draggable="false"' + dataId + why + ' aria-label="阅读《' + esc(book.title) + '》">' +
         cover + title + author +
-        '<span class="list-format">' + esc(((book.formats && book.formats.length) ? book.formats : [book.format]).join(' · ').toUpperCase()) + '</span>' +
+        '<span class="list-format">' + esc(formatLabels(book).join(' · ')) + '</span>' +
         '<span class="list-progress">' + mark + '</span>' +
         '</a>';
     }
@@ -204,7 +217,7 @@
             // 书都在，只是全收起来了：别让人以为书库空了。
             note.textContent = '书都在，只是全收起来了。点格式条最右的「隐藏」能看到它们。';
           } else {
-            note.textContent = '把书放进挂载的文件夹，再点一次「刮削」就会出现在书架。';
+            note.textContent = '把书放进挂载的文件夹，再点一次「扫描」就会出现在书架。';
           }
         }
       }
@@ -1042,16 +1055,22 @@
 
     // 合并后的条目手上可能有好几种格式。默认打开的那份加粗，其余点一下换一份打开——
     // 想看扫描版 PDF 的插图，不必去文件夹里翻。
+    // 同一格式有多份时（一本大字号 PDF、一本小字号 PDF），每份都列出来，
+    // label 带序号、后面跟体积，才分得清点哪个。
     var variantList = (book.variants && book.variants.length) ? book.variants : null;
-    var fmtCell = ((book.formats && book.formats.length) ? book.formats : [book.format]).map(function (f) {
-      var label = String(f || '').toUpperCase();
-      if (!variantList) return label;
-      var v = variantList.find(function (x) { return x.format === f; });
-      if (!v) return label;
-      return '<a class="sheet-fmt' + (v.id === book.id ? ' is-primary' : '') +
-        '" href="/reader?id=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
-        label + '</a>';
-    }).join(' / ');
+    var fmtCell;
+    if (variantList) {
+      fmtCell = variantList.map(function (v) {
+        var label = String(v.format || '').toUpperCase() + (v.nth ? '(' + v.nth + ')' : '');
+        var note = v.nth && v.size ? ' <em>' + esc(sizeText(v.size)) + '</em>' : '';
+        return '<a class="sheet-fmt' + (v.id === book.id ? ' is-primary' : '') +
+          '" href="/reader?id=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener">' +
+          esc(label) + note + '</a>';
+      }).join(' / ');
+    } else {
+      fmtCell = ((book.formats && book.formats.length) ? book.formats : [book.format])
+        .map(function (f) { return esc(String(f || '').toUpperCase()); }).join(' / ');
+    }
 
     var rows = [
       ['格式', fmtCell, true],
@@ -1077,8 +1096,8 @@
     }).join('');
 
     var notes = [];
-    if (looksBroken(book)) notes.push('书名看起来是乱码。重新刮削会重新读一遍文件，还是读不出来就用文件名。');
-    if (!book.coverFile) notes.push('这本书没有真实封面（文件里就没带图）。重新刮削会再找一次。');
+    if (looksBroken(book)) notes.push('书名看起来是乱码。重新扫描会重新读一遍文件，还是读不出来就用文件名。');
+    if (!book.coverFile) notes.push('这本书没有真实封面（文件里就没带图）。重新扫描会再找一次。');
     sheetNote.hidden = notes.length === 0;
     sheetNote.textContent = notes.join(' ');
 
@@ -1222,7 +1241,7 @@
     if (!sheetBook) return;
     var id = sheetBook.id;
     sheetRescan.disabled = true;
-    sheetRescan.textContent = '刮削中…';
+    sheetRescan.textContent = '扫描中…';
     try {
       var r = await api('/api/book/' + encodeURIComponent(id) + '/rescan', { method: 'POST' });
       booksById[r.book.id] = r.book;
@@ -1235,12 +1254,12 @@
       if (r.changed.title) bits.push('书名改为「' + r.book.title + '」');
       if (r.changed.author) bits.push('作者改为「' + (r.book.author || '未知') + '」');
       if (r.changed.cover) bits.push(r.book.coverFile ? '换上了真封面' : '仍然没有封面');
-      toast(bits.length ? '已重刮：' + bits.join('，') : '重刮完成，信息没有变化 · ' + r.durationMs + 'ms');
+      toast(bits.length ? '已重新扫描：' + bits.join('，') : '重新扫描完成，信息没有变化 · ' + r.durationMs + 'ms');
     } catch (e) {
       toast(e.message);
     } finally {
       sheetRescan.disabled = false;
-      sheetRescan.textContent = '重新刮削这本';
+      sheetRescan.textContent = '重新扫描这本';
     }
   }
 
@@ -1717,7 +1736,7 @@
       if (stats.scanning) bits.push('正在整理…');
       var last = stats.lastScan;
       if (last && last.scraped > 0) {
-        bits.push('本次刮削 ' + last.scraped + ' 册 · ' + span(last.durationMs));
+        bits.push('本次扫描 ' + last.scraped + ' 册 · ' + span(last.durationMs));
       }
       if (stats.autoScanMinutes) {
         bits.push('每 ' + stats.autoScanMinutes + ' 分钟自动整理');
@@ -1769,7 +1788,7 @@
 
   async function rescan() {
     rescanBtn.disabled = true;
-    rescanBtn.textContent = '刮削中…';
+    rescanBtn.textContent = '扫描中…';
     try {
       var result = await api('/api/rescan', { method: 'POST' });
       var st = result.stats || {};
@@ -1785,7 +1804,7 @@
       toast(e.message);
     } finally {
       rescanBtn.disabled = false;
-      rescanBtn.textContent = '刮削';
+      rescanBtn.textContent = '扫描';
     }
   }
 
@@ -1890,7 +1909,7 @@
   }
 
   /**
-   * 刮削、整理会动数据，只有验过密码的人能用。这里不是把它们藏起来，而是灰着锁上：
+   * 扫描、整理会动数据，只有验过密码的人能用。这里不是把它们藏起来，而是灰着锁上：
    * 访客看得见书房能做什么，点不动。进过一次 /settings 拿到票据，刷新就恢复。
    * 光靠 CSS 灰掉不够——按钮还在，键盘和脚本照样能点，所以真 disabled。
    */
@@ -1899,12 +1918,12 @@
     list.forEach(function (btn) {
       if (!btn) return;
       btn.disabled = true;
-      btn.title = '先在设置里验证管理员密码';
+      btn.title = '先在地址栏打开 /settings 并验证管理员密码';
     });
   }
 
-  // 管理入口只在登录后出现。CSS 默认把它们藏起来，这里负责把主人的那份还回去；
-  // 顺带处理 /settings 这个地址——从那儿进来，落地就该是设置抽屉。
+  // 扫描、整理默认是灰的、真 disabled，验过密码、刷新一次才恢复成正常颜色。
+  // 拿不到状态就按游客处理：宁少一个能点的按钮，不给一个点了会报错的按钮。
   fetch('/api/auth/status', { credentials: 'same-origin' })
     .then(function (res) { return res.ok ? res.json() : null; })
     .then(function (status) {
@@ -1917,9 +1936,6 @@
       }
       if (!status.admin) { lockAdminButtons(); return; }
       document.documentElement.classList.add('is-admin');
-      if (location.pathname === '/settings') {
-        document.dispatchEvent(new CustomEvent('nl:open-settings'));
-      }
     })
     .catch(function () {
       // 拿不到状态就按游客处理：宁少一个按钮，不给一个点了会报错的按钮。

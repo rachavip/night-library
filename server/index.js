@@ -851,7 +851,7 @@ app.post('/api/book/:id/rescan', async (req, res) => {
   const book = findBook(req.params.id);
   if (!book) return res.status(404).json({ error: '没有找到这本书' });
   if (scanning) return res.status(409).json({ error: '书库正在整理，等它跑完再试' });
-  if (bookJobs.has(book.id)) return res.status(409).json({ error: '这本书正在刮削' });
+  if (bookJobs.has(book.id)) return res.status(409).json({ error: '这本书正在扫描' });
   bookJobs.add(book.id);
   const started = Date.now();
   try {
@@ -1561,8 +1561,8 @@ app.post('/api/folders/forget', async (req, res) => {
 // One scan path for manual, startup and scheduled runs. The lock keeps the
 // three from stacking up when a book-heavy NAS is still scanning.
 async function runScan(reason) {
-  if (scanning) return { ok: false, skipped: true, error: '正在刮削中，请稍候' };
-  if (bookJobs.size) return { ok: false, skipped: true, error: '正在单独刮削某本书，请稍候' };
+  if (scanning) return { ok: false, skipped: true, error: '正在扫描中，请稍候' };
+  if (bookJobs.size) return { ok: false, skipped: true, error: '正在单独扫描某本书，请稍候' };
   scanning = true;
   const started = Date.now();
   try {
@@ -1576,7 +1576,7 @@ async function runScan(reason) {
     // 新书进来可能给某个手动组凑出同名自动组，扫完顺手合并。
     await tidyShelves();
     const st = currentIndex.stats || {};
-    console.log(`[scan/${reason}] ${currentIndex.count} 册 · 复用 ${st.reused || 0} · 新刮 ${st.scraped || 0} · ${Date.now() - started}ms`);
+    console.log(`[scan/${reason}] ${currentIndex.count} 册 · 复用 ${st.reused || 0} · 新扫 ${st.scraped || 0} · ${Date.now() - started}ms`);
     return {
       ok: true,
       count: currentIndex.count,

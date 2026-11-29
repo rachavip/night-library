@@ -45,7 +45,7 @@
 
         <section class="setting-group">
           <div class="group-head"><h3>电子书文件夹</h3><span class="hint-inline" id="folder-count"></span></div>
-          <p class="hint">填写 NAS 上书籍所在的绝对路径（容器内路径需一致，飞牛上一般是 /vol1/1000/…）。可添加多个，改完保存即自动刮削。</p>
+          <p class="hint">填写 NAS 上书籍所在的绝对路径（容器内路径需一致，飞牛上一般是 /vol1/1000/…）。可添加多个，改完保存即自动扫描。</p>
           <ul class="folder-list" id="folder-list"></ul>
           <div class="folder-add">
             <input id="folder-input" type="text" placeholder="/vol1/1000/EBook" aria-label="新增电子书文件夹路径">
@@ -55,14 +55,14 @@
         </section>
 
         <section class="setting-group">
-          <div class="group-head"><h3>自动刮削</h3></div>
-          <p class="hint">新书入库后自动更新书架；随时可回书房用顶栏「刮削」手动触发。</p>
+          <div class="group-head"><h3>自动扫描</h3></div>
+          <p class="hint">新书入库后自动更新书架；随时可回书房用顶栏「扫描」手动触发。</p>
           <label class="check-field">
             <input id="scan-on-start" type="checkbox">
-            <span>每次启动时刮削一次</span>
+            <span>每次启动时扫描一次</span>
           </label>
-          <label class="field">每隔多少分钟刮削<input id="scan-interval" type="number" min="0" max="10080" step="1" inputmode="numeric" placeholder="60"></label>
-          <p class="hint" id="scan-interval-hint">填 0 关闭定时，只在启动和手动点击时刮削。</p>
+          <label class="field">每隔多少分钟扫描<input id="scan-interval" type="number" min="0" max="10080" step="1" inputmode="numeric" placeholder="60"></label>
+          <p class="hint" id="scan-interval-hint">填 0 关闭定时，只在启动和手动点击时扫描。</p>
           <p class="hint env-hint" id="scan-env-hint" hidden>当前调度由 docker-compose.yml 指定，优先级高于此处。要改请改 compose 后执行 docker compose up -d。</p>
         </section>
 
