@@ -284,4 +284,38 @@ function forBrowser(settings) {
   return out;
 }
 
-module.exports = { DEFAULTS, THEMES, TYPEFACES, clone, load, save, merge, applyEnv, forBrowser };
+/**
+ * 给游客看的设置：能渲染页面，但看不出你家的底细。
+ *
+ * 这个接口是不用登录就能访问的——主题、副标题、背景图这些前端必须拿到，
+ * 否则页面画不出来。但 folders 是你 NAS 上的绝对路径，music.url 是内网
+ * IP 加端口，这两样一旦公开，等于把家里的网络结构贴在门上。
+ */
+function forGuest(settings) {
+  const out = forBrowser(settings);
+  delete out.folders;
+  if (out.music) {
+    delete out.music.url;
+    delete out.music.user;
+    // 播放器的服务清单只留 id 和名字，地址由服务端代理转发，前端用不着。
+    if (Array.isArray(out.music.services)) {
+      out.music.services = out.music.services.map(function (s) {
+        return { id: s && s.id, name: (s && s.name) || '' };
+      });
+    }
+  }
+  return out;
+}
+
+module.exports = {
+  DEFAULTS,
+  THEMES,
+  TYPEFACES,
+  clone,
+  load,
+  save,
+  merge,
+  applyEnv,
+  forBrowser,
+  forGuest
+};

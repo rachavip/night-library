@@ -1534,3 +1534,74 @@ body.has-player main { padding-bottom: 96px; }
   .crop-stage { padding: 10px 0; }
   .crop-foot { padding-top: 10px; }
 }
+
+/* ---------- 管理入口：默认不存在 ----------
+ * 这个站点一旦挂到公网，访客远多于主人。所以「刮削 / 整理 / 设置」默认不渲染，
+ * 而不是渲染出来再禁用——看得见点不动比看不见更让人困惑。
+ * 主人访问 /settings 输密码后，JS 给 <html> 加 .is-admin，这几个按钮才回来。
+ */
+html:not(.is-admin) #rescan,
+html:not(.is-admin) #select-mode,
+html:not(.is-admin) #settings-toggle,
+html:not(.is-admin) #empty-rescan {
+  display: none;
+}
+
+/* ---------- 首次部署的提示条 ----------
+ * 密码还是 admin 的时候，管理权是冻结的，所以顶栏一个按钮都不出现。
+ * 要是不说一句，主人只会觉得「我的设置按钮去哪了」。
+ * 这条浮在底部，改完密码就再也不出现。
+ */
+.pw-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(92vw, 640px);
+  padding: 12px 16px;
+  border: 1px solid var(--amber);
+  border-radius: 9px;
+  background: var(--night-800);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--paper);
+}
+
+.pw-banner code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--amber);
+  background: var(--amber-soft);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.pw-banner a {
+  flex: none;
+  padding: 7px 13px;
+  border-radius: 6px;
+  background: var(--amber);
+  color: #1a1206;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.pw-banner a:hover { filter: brightness(1.08); }
+
+@media (max-width: 560px) {
+  .pw-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    text-align: center;
+    bottom: 16px;
+  }
+  .pw-banner a { text-align: center; }
+}

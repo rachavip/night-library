@@ -315,7 +315,7 @@
       urlInput.type = 'text';
       urlInput.className = 'music-service-url';
       urlInput.value = svc.url || '';
-      urlInput.placeholder = 'http://192.168.0.111:9500';
+      urlInput.placeholder = 'http://192.168.0.1:9500';
       urlLabel.appendChild(urlInput);
       row.appendChild(urlLabel);
 
@@ -610,7 +610,9 @@
   function openDrawer() {
     drawer.hidden = false;
     scrim.hidden = false;
-    applyAll(settings);
+    // 从 /settings 直接进来的话，可能比 boot 的 fetch 先到——这时 settings 还是 null，
+    // 硬套 applyAll(null) 会抛错。等 boot 那次 then 回来自然会填，不用在这儿抢。
+    if (settings) applyAll(settings);
     loadTaste();
     loadGuestbookPending();
   }
@@ -734,6 +736,10 @@
 
   /* events */
   el('settings-toggle').addEventListener('click', openDrawer);
+
+  // 从 /settings 地址进来的人（已登录）应该直接看到设置抽屉。
+  // library.js 确认管理员身份后派发这个事件，这里接住。
+  document.addEventListener('nl:open-settings', openDrawer);
   el('settings-close').addEventListener('click', closeDrawer);
   el('settings-cancel').addEventListener('click', closeDrawer);
   scrim.addEventListener('click', closeDrawer);

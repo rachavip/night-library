@@ -643,6 +643,22 @@ async function storeCover(src, coverDir, id) {
   }
 }
 
+/* 封面指纹：封面图片字节的 SHA-1 前 16 位。
+ *
+ * 用途只有一个——让中心站判断「两个人共享的是不是同一本书」。
+ * 同一个人从同一个 EPUB 里抽出来的封面，字节完全一样，所以指纹天然相同；
+ * 而书名会被「精校版」「全集」「(余华)」改得五花八门，远不如封面可靠。
+ * 文件不存在或读不动就返回空串，中心站会退回按书名匹配。 */
+async function coverHashOf(coverDir, coverFile) {
+  if (!coverDir || !coverFile) return '';
+  try {
+    const buf = await fsp.readFile(path.join(coverDir, coverFile));
+    return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16);
+  } catch (e) {
+    return '';
+  }
+}
+
 /* A picture next to the book, named after it: 「某套书 01.jpg」. */
 async function siblingCover(file, coverDir, id) {
   if (!coverDir) return '';
@@ -848,7 +864,13 @@ async function buildBook(entry, cfg, folder, previous, preStat, coverSet, preGue
 
   // Incremental rescan: an unchanged file never reaches a parser or Calibre.
   if (canReuse(previous, stat, coverSet, guessed)) {
-    return { ...previous, id, format: ext, path: rel, folder };
+    const rec = { ...previous, id, format: ext, path: rel, folder };
+    // 老记录还没有封面指纹：就地补算一次，不用为了这个字段把整本书重刮一遍。
+    // 共用封面（一整个文件夹用同一张图）不算，它证明不了任何一本书的身份。
+    if (!rec.coverHash && rec.coverFile && !rec.coverShared) {
+      rec.coverHash = await coverHashOf(cfg.coverDir, rec.coverFile);
+    }
+    return rec;
   }
 
   let scraped = {};
@@ -878,6 +900,9 @@ async function buildBook(entry, cfg, folder, previous, preStat, coverSet, preGue
   if (!scraped.coverFile) scraped.coverFile = await siblingCover(full, cfg.coverDir, id);
   if (!scraped.coverFile && dirCoverPath) {
     scraped.coverFile = await storeCover(dirCoverPath, cfg.coverDir, id);
+    // 一整个文件夹共用同一张图（「这套书封面都是这一张」）时，这张图不能当指纹：
+    // 它会让同目录 30 本书在中心站上并成 1 本。
+    if (scraped.coverFile) scraped.coverShared = true;
   }
   if (!scraped.coverFile && ext === 'pdf') {
     scraped.coverFile = await pdfPageCover(full, cfg.coverDir, id);
@@ -914,6 +939,9 @@ async function buildBook(entry, cfg, folder, previous, preStat, coverSet, preGue
     size: stat ? stat.size : 0,
     addedAt: stat ? stat.mtime.toISOString() : new Date().toISOString(),
     coverFile: scraped.coverFile || '',
+    coverHash: scraped.coverShared ? '' : await coverHashOf(cfg.coverDir, scraped.coverFile),
+    // 只在「共用封面」时写这个标记；其余情况不写，JSON 里就不会多一个字段。
+    coverShared: scraped.coverShared || undefined,
     metaVersion: META_VERSION
   };
 }

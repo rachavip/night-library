@@ -27,3 +27,6 @@ services:
       # 可选：音乐服务地址（不写就用网页里保存的地址）
       # MUSIC_URL: http://192.168.0.111:9500
       # MUSIC_MODE: embed
+      # 可选：管理员密码。设置、刮削、删除等写操作需要它。
+      # 不写则首次是 admin，在局域网内打开 /settings 改掉（外网改不了，故意的）。
+      # ADMIN_PASSWORD: 换成你自己的密码

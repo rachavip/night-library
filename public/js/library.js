@@ -1830,4 +1830,40 @@
   renderBooks();
   renderContinue();
   setInterval(pollStats, 10000);
+
+  /*
+   * 首次部署：密码还是默认的 admin，管理权被后端冻结，所以顶栏一个按钮都不会出现。
+   * 不说一句的话，主人只会以为「设置按钮怎么没了」。这条浮在底部，改完就消失。
+   */
+  function showPasswordBanner() {
+    if (document.getElementById('pw-banner')) return;
+    var bar = document.createElement('div');
+    bar.id = 'pw-banner';
+    bar.className = 'pw-banner';
+    bar.innerHTML =
+      '<span>管理员密码还是默认的 <code>admin</code>，知道网址的人都猜得到。改掉它才能管理书房。</span>' +
+      '<a href="/login.html?step=change">去改密码</a>';
+    document.body.appendChild(bar);
+  }
+
+  // 管理入口只在登录后出现。CSS 默认把它们藏起来，这里负责把主人的那份还回去；
+  // 顺带处理 /settings 这个地址——从那儿进来，落地就该是设置抽屉。
+  fetch('/api/auth/status', { credentials: 'same-origin' })
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (status) {
+      if (!status) return;
+      // 还没改默认密码：这时候不是「没登录」，是「权限被冻结」，得先引导去改。
+      if (status.mustChangePassword) {
+        showPasswordBanner();
+        return;
+      }
+      if (!status.admin) return;
+      document.documentElement.classList.add('is-admin');
+      if (location.pathname === '/settings') {
+        document.dispatchEvent(new CustomEvent('nl:open-settings'));
+      }
+    })
+    .catch(function () {
+      // 拿不到状态就按游客处理：宁少一个按钮，不给一个点了会报错的按钮。
+    });
 })();

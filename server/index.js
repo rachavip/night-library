@@ -73,6 +73,66 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '20mb' }));
 
+/* ---------- 只读访客 / 管理员密码 ----------
+ *
+ * 这一段必须在所有业务路由之前。规则是「默认拒绝、白名单放行」：
+ * 公网来的请求只能读，改东西、扫书、看笔记全要管理员密码；
+ * 从家里局域网直连的请求视为主人，不打扰。
+ *
+ * 不挂认证的后果很具体：这个服务一旦用 Cloudflare Tunnel 暴露出去，
+ * 任何人都能 POST /api/rescan 让你的 NAS 满载、PUT /api/settings 改掉你的书名、
+ * 甚至把书隐藏起来。改密码的方式见 docker-compose.yml 的 ADMIN_PASSWORD。
+ */
+const auth = require('./auth').createAuth({
+  dataDir: cfg.dataDir,
+  log: function (m) { console.log(m); }
+});
+app.use(auth.guard);
+
+app.get('/api/auth/status', (req, res) => res.json(auth.statusFor(req)));
+
+app.post('/api/auth/login', (req, res) => {
+  const result = auth.login(req.body && req.body.password, { isLocal: req.isLocal });
+  if (!result.ok) {
+    // 稍微延迟一点，抬高暴力猜密码的成本。
+    const localOnly = result.code === 'LOCAL_ONLY';
+    setTimeout(function () {
+      res.status(localOnly ? 403 : 401).json({ error: result.error, localOnly: localOnly });
+    }, 600);
+    return;
+  }
+  res.setHeader('Set-Cookie', auth.cookieHeader(auth.issueTicket()));
+  res.json({
+    ok: true,
+    admin: true,
+    // 能走到这里说明密码已经不是默认的（默认密码从外网登录会被上面拦掉）。
+    mustChangePassword: auth.mustChangePassword(),
+  });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', auth.clearCookieHeader());
+  res.json({ ok: true });
+});
+
+/**
+ * 改密码。用 req.isOwner 判断——「能证明是主人」和「有管理权」是两件事：
+ * 默认密码状态下管理权被冻结，但本地进来的人仍然必须能把密码改掉。
+ * 改完必须换一张新票据：签名由密码派生，密码一变，旧票据当场失效。
+ */
+app.post('/api/auth/change-password', (req, res) => {
+  if (!req.isOwner) {
+    return res.status(401).json({ error: '请先登录；改默认密码只能在局域网内做', localOnly: true });
+  }
+  const result = auth.changePassword(req.body && req.body.next, { isLocal: req.isLocal });
+  if (!result.ok) {
+    const localOnly = result.code === 'LOCAL_ONLY';
+    return res.status(localOnly ? 403 : 400).json({ error: result.error, localOnly: localOnly });
+  }
+  res.setHeader('Set-Cookie', auth.cookieHeader(auth.issueTicket()));
+  res.json({ ok: true });
+});
+
 function esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -346,7 +406,8 @@ app.get('/api/version/check', async (req, res) => {
 
 /* ---------- settings ---------- */
 app.get('/api/settings', (req, res) => {
-  res.json(settingsStore.forBrowser(settings));
+  // 管理员（含局域网直连）看到完整设置；公网游客只拿到能渲染页面的那部分。
+  res.json(req.isAdmin ? settingsStore.forBrowser(settings) : settingsStore.forGuest(settings));
 });
 
 app.put('/api/settings', async (req, res) => {
@@ -1504,6 +1565,25 @@ app.use(musicProxy.middleware);
 app.use(express.static(path.join(ROOT, 'public'), { index: false }));
 app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 app.get('/reader', (req, res) => res.sendFile(path.join(ROOT, 'public', 'reader.html')));
+
+/**
+ * 管理入口。界面上那个 ⚙ 按钮对游客是隐藏的，唯一进法就是直接访问 /settings。
+ * 本地直连直接进（视为主人）；外网没登录 → 密码页；
+ * 密码还是默认 admin → 先去改，而这一步只有局域网能做得到。
+ */
+app.get('/settings', (req, res) => {
+  // 用 req.isOwner（guard 里算过：本地直连或有效票据），不要用 req.isAdmin——
+  // 默认密码没改时管理权是冻结的，但那恰恰是必须放人进来改密码的时候。
+  if (!req.isOwner) {
+    return res.sendFile(path.join(ROOT, 'public', 'login.html'));
+  }
+  if (auth.mustChangePassword()) {
+    // 还在用默认密码：在家里打开 /settings 会被直接带到改密页；
+    // 外网连这一关都到不了——guard 已经把 isOwner 撤了。
+    return res.redirect('/login.html?step=change');
+  }
+  res.sendFile(path.join(ROOT, 'public', 'index.html'));
+});
 
 // Pull the schedule from persisted settings (compose env values are already
 // applied on top). Saving settings calls this so a changed interval takes

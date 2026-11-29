@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理员入口 · 夜读</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: var(--night-900);
+    color: var(--paper);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 顶上一点极淡的光，让纯黑背景不至于像块死板。只用一次，不铺满。 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(560px 320px at 50% 0%, rgba(233, 162, 59, 0.07), transparent 70%);
+    pointer-events: none;
+  }
+
+  .gate {
+    position: relative;
+    width: 100%;
+    max-width: 332px;
+    text-align: center;
+  }
+
+  section[hidden] { display: none; }
+
+  /* 品牌跟顶栏同一套做法：楷体、末字反白块、外套琥珀框。 */
+  .nl-brand {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--kai);
+    font-size: 25px;
+    line-height: 1;
+    padding: 5px 7px;
+    border: 4px solid var(--amber);
+    border-radius: 6px;
+    user-select: none;
+  }
+  .nl-brand .b1 { color: var(--paper); }
+  .nl-brand .b2 {
+    color: var(--night-900);
+    background: var(--amber);
+    padding: 0 3px;
+    margin-left: 1px;
+  }
+
+  h1 {
+    margin: 26px 0 6px;
+    font-family: var(--kai);
+    font-size: 19px;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+  }
+
+  .hint {
+    margin: 0 0 26px;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--dim);
+  }
+
+  .hint code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--amber);
+    background: var(--amber-soft);
+    padding: 1px 4px;
+    border-radius: 3px;
+    word-break: break-all;
+  }
+
+  /* 「回家改密码」那三步，框起来才像一张便条，不像正文。 */
+  .steps {
+    margin: 0 0 4px;
+    padding: 14px 16px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    background: var(--night-800);
+    text-align: left;
+  }
+
+  .steps p {
+    margin: 0 0 9px;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--dim);
+  }
+
+  .steps p:last-child { margin-bottom: 0; }
+
+  form { text-align: left; }
+
+  label {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+  }
+
+  input[type="password"] {
+    width: 100%;
+    padding: 11px 13px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--night-800);
+    color: var(--paper);
+    font-family: var(--mono);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  input[type="password"] + label { margin-top: 14px; }
+  input[type="password"]:hover { border-color: #3a4d61; }
+
+  input[type="password"]:focus {
+    outline: none;
+    border-color: var(--amber);
+    background: var(--night-700);
+  }
+
+  input[type="password"]::placeholder { color: #5d6d7e; letter-spacing: 0; }
+
+  button {
+    width: 100%;
+    margin-top: 16px;
+    padding: 11px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--amber);
+    color: #1a1206;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: filter 0.15s ease, transform 0.1s ease;
+  }
+
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  button[disabled] { opacity: 0.55; cursor: default; transform: none; }
+
+  .err {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    color: #e2775f;
+    text-align: center;
+  }
+
+  /* 忘记密码：平时收起，真忘了才展开。 */
+  .forgot {
+    margin-top: 26px;
+    text-align: left;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 14px;
+  }
+
+  .forgot summary {
+    font-size: 12px;
+    color: var(--dim);
+    cursor: pointer;
+    list-style: none;
+    text-align: center;
+  }
+  .forgot summary::-webkit-details-marker { display: none; }
+  .forgot summary:hover { color: var(--paper); }
+
+  .forgot p {
+    margin: 12px 0 0;
+    font-size: 12px;
+    line-height: 1.75;
+    color: var(--dim);
+  }
+
+  .forgot code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--amber);
+    background: var(--amber-soft);
+    padding: 1px 4px;
+    border-radius: 3px;
+    word-break: break-all;
+  }
+
+  .back {
+    display: inline-block;
+    margin-top: 22px;
+    font-size: 12px;
+    color: var(--dim);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .back:hover { color: var(--paper); border-bottom-color: var(--line); }
+
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <main class="gate">
+    <div class="nl-brand" aria-hidden="true"><span class="b1">夜</span><span class="b2">读</span></div>
+
+    <!-- 第一次进来：输密码 -->
+    <section id="mode-login">
+      <h1>管理员入口</h1>
+      <p class="hint">这里只给书房主人。<br>看书不需要密码，直接回书架就行。</p>
+
+      <form id="login-form" novalidate>
+        <label for="pw">密码</label>
+        <input id="pw" type="password" autocomplete="current-password" placeholder="输入管理员密码" required autofocus>
+        <button type="submit" id="login-go">进入</button>
+      </form>
+
+      <p class="err" id="login-err" role="alert" hidden></p>
+    </section>
+
+    <!-- 还在用默认 admin：先改掉才能进。只有局域网能走到这一屏 -->
+    <section id="mode-change" hidden>
+      <h1>换掉默认密码</h1>
+      <p class="hint">现在用的还是 <code>admin</code>，<br>知道这个网址的人都猜得到。设一个只有你知道的。</p>
+
+      <form id="change-form" novalidate>
+        <label for="np">新密码</label>
+        <input id="np" type="password" autocomplete="new-password" placeholder="至少 6 位" required autofocus>
+        <label for="np2">再输一次</label>
+        <input id="np2" type="password" autocomplete="new-password" placeholder="确认一遍" required>
+        <button type="submit" id="change-go">保存并进入</button>
+      </form>
+
+      <p class="err" id="change-err" role="alert" hidden></p>
+    </section>
+
+    <!-- 默认密码 + 从外网来：不给改密表单，因为不能让外人把你锁在门外 -->
+    <section id="mode-remote" hidden>
+      <h1>这个密码得回家改</h1>
+      <p class="hint">
+        现在用的还是默认的 <code>admin</code>，谁都知道。<br>
+        要是不管在哪儿都能改，别人猜到这个网址就能先把密码换掉，<br>
+        你反而进不来了。所以这一步只在你自己家的网络里放开。
+      </p>
+
+      <div class="steps">
+        <p>① 回到家里，手机或电脑连上家里的 WiFi</p>
+        <p>② 打开 <code>http://192.168.x.x:8421/settings</code>（换成 NAS 的局域网地址）</p>
+        <p>③ 按提示把 <code>admin</code> 换掉，回来就能用新密码登录</p>
+      </div>
+    </section>
+
+    <details class="forgot">
+      <summary>忘了密码？</summary>
+      <p>
+        在 NAS 上删掉 <code>data/admin-password.txt</code>，再重启容器，密码就恢复成 <code>admin</code>。<br>
+        飞牛上的路径一般是 <code>/vol1/1000/docker/ebooks/data/admin-password.txt</code>。
+      </p>
+      <p>
+        如果你在 <code>docker-compose.yml</code> 里写了 <code>ADMIN_PASSWORD</code>，那就改那一行——环境变量优先级最高，删文件没用。
+      </p>
+    </details>
+
+    <a class="back" href="/">← 回到书架</a>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+
+  var modeLogin = document.getElementById('mode-login');
+  var modeChange = document.getElementById('mode-change');
+  var modeRemote = document.getElementById('mode-remote');
+  var loginForm = document.getElementById('login-form');
+  var changeForm = document.getElementById('change-form');
+  var pw = document.getElementById('pw');
+  var np = document.getElementById('np');
+  var np2 = document.getElementById('np2');
+  var loginGo = document.getElementById('login-go');
+  var changeGo = document.getElementById('change-go');
+  var loginErr = document.getElementById('login-err');
+  var changeErr = document.getElementById('change-err');
+
+  var TITLES = { login: '管理员入口', change: '换掉默认密码', remote: '请在家里改密码' };
+
+  function show(which) {
+    modeLogin.hidden = which !== 'login';
+    modeChange.hidden = which !== 'change';
+    modeRemote.hidden = which !== 'remote';
+    document.title = TITLES[which] + ' · 夜读';
+    if (which === 'login') pw.focus();
+    if (which === 'change') np.focus();
+  }
+
+  function say(el, msg) {
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  /* 登录 */
+  loginForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = pw.value;
+    if (!value) { say(loginErr, '密码不能为空'); return; }
+
+    loginErr.hidden = true;
+    loginGo.disabled = true;
+    loginGo.textContent = '验证中…';
+
+    fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: value })
+    }).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          loginGo.disabled = false;
+          loginGo.textContent = '进入';
+          // 默认密码从公网登录：连输密码的机会都不给，直接说明为什么。
+          if (data && data.localOnly) { show('remote'); return; }
+          say(loginErr, data.error || '密码不对');
+          pw.select();
+        });
+      }
+      return res.json().then(function (data) {
+        // 还在用默认密码就别往设置里送了，直接切到改密这一步。
+        if (data && data.mustChangePassword) {
+          location.replace('/login.html?step=change');
+          return;
+        }
+        location.replace('/settings');
+      });
+    }).catch(function () {
+      say(loginErr, '连不上服务器，检查一下网络');
+      loginGo.disabled = false;
+      loginGo.textContent = '进入';
+    });
+  });
+
+  /* 改密 */
+  changeForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var a = np.value.trim();
+    var b = np2.value.trim();
+
+    if (a.length < 6) { say(changeErr, '至少 6 位'); np.focus(); return; }
+    if (a !== b) { say(changeErr, '两次输入不一样'); np2.focus(); np2.select(); return; }
+
+    changeErr.hidden = true;
+    changeGo.disabled = true;
+    changeGo.textContent = '保存中…';
+
+    fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ next: a })
+    }).then(function (res) {
+      if (res.ok) {
+        location.replace('/settings');
+        return null;
+      }
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        // 票据过期会走到这里：退回登录，重新证明一次身份。
+        if (res.status === 401) {
+          say(loginErr, '登录已过期，重新输一次密码');
+          show('login');
+          return;
+        }
+        say(changeErr, data.error || '改不了，稍后再试');
+        changeGo.disabled = false;
+        changeGo.textContent = '保存并进入';
+      });
+    }).catch(function () {
+      say(changeErr, '连不上服务器，检查一下网络');
+      changeGo.disabled = false;
+      changeGo.textContent = '保存并进入';
+    });
+  });
+
+  /*
+   * 开局先问一句「我是谁」，因为同一张页面要应付三种情况：
+   *   公网 + 默认密码  → 只解释、不给表单（表单给了也是白给，服务端会拒）
+   *   局域网 + 默认密码 → 直接摆出改密表单
+   *   其余             → 输密码
+   */
+  fetch('/api/auth/status')
+    .then(function (r) { return r.json(); })
+    .then(function (s) {
+      if (!s) { show('login'); return; }
+      if (s.localOnlyChange) { show('remote'); return; }
+      // 局域网 + 默认密码：这时 admin 是冻结的，但这个人正是要改密码的那个。
+      if (s.mustChangePassword) { show('change'); return; }
+      if (s.admin) { location.replace('/settings'); return; }
+      show('login');
+    })
+    .catch(function () { show('login'); });
+})();
+</script>
+</body>
+</html>

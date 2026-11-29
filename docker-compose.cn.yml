@@ -22,3 +22,5 @@ services:
       BOOKS_DIR: /app/demo-books
       DATA_DIR: /app/data
       PORT: "8080"
+      # 可选：管理员密码。不写则首次是 admin，在局域网内打开 /settings 改掉。
+      # ADMIN_PASSWORD: 换成你自己的密码
