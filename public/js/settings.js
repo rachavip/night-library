@@ -396,20 +396,124 @@
 
   // 末字黄底黑字的效果在改名后也要保持。用 DOM 节点写而不是 innerHTML，
   // 自定义名里带尖括号时不会把页面结构拆坏。
-  function paintBrand(name) {
+  //
+  // 切在哪儿得看语种：中文一个字一个义，按字切没错——「夜读」是 夜+[读]，
+  // 「听风静心」是 听风+[静心]（正好断在「听风 / 静心」两个词上）。
+  // 英文不能按字符切：password 切成 passwo+[rd]、pass word 切成 pass wor+[d]，
+  // 切出来的是字母不是意思，读者根本不知道那个块在强调什么。
+  // 英文的单位是词，所以：有空格按空格切（pass word → pass+[word]），
+  // 没空格就看驼峰（NightRead → Night+[Read]）；两者都没有就整串白字，
+  // 宁可不加块，也别把一个词劈两半。
+  //
+  // 汉字切几个字由设置里的 brandTail 决定：auto 对半，'1'/'2'/'3' 写死，
+  // 'none' 整串白字。有人就是想让某个字单独跳出来（「心」是重点），
+  // 这种事不该由代码替他决定，留个开关最省事。
+  function splitBrand(raw, tailMode) {
+    var name = String(raw == null ? '' : raw).trim() || '夜读';
+    var mode = tailMode == null ? 'auto' : String(tailMode);
+    var chars = Array.from(name);
+    var hasHan = /[\u3400-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(name);
+    var hasLatin = /[A-Za-z]/.test(name);
+
+    // 「不加底色」对哪种名字都一样：整串白字，只留外面那圈描边框。
+    if (mode === 'none') return { head: name, tail: '', latin: hasLatin };
+
+    // 有空格：末词进块，「听风 静心」这种中文加空格也照此办理。
+    var words = name.split(/\s+/);
+    if (words.length >= 2) {
+      return { head: words.slice(0, -1).join(' '), tail: words[words.length - 1], latin: hasLatin };
+    }
+
+    // 汉字打头、英文收尾（夜读Night）：把尾巴那串拉丁整个当词摘出来，
+    // 别按字数切成 夜读Nig+[ht]。
+    if (hasHan) {
+      var tailWord = name.match(/([A-Za-z0-9][A-Za-z0-9'’.\-]*)$/);
+      if (tailWord) {
+        var headPart = name.slice(0, name.length - tailWord[1].length).replace(/[\s·・]+$/, '');
+        if (headPart) return { head: headPart, tail: tailWord[1], latin: true };
+      }
+      if (mode === 'none') return { head: name, tail: '', latin: false };
+      if (chars.length < 2) return { head: name, tail: '', latin: false };
+      // auto 按「一半」切：字数除二向下取整，多的那个字留给白字这边。
+      // 字数逢单没法精确对半（三个字切不出 1.5），只能一边多一个字；
+      // 让黄块拿少的那半，是因为底色本身就有重量，块里再多一个字会往右坠。
+      //   两字 1+1、三字 2+1、四字 2+2、五字 3+2、六字 3+3
+      var take = mode === 'auto'
+        ? Math.max(1, Math.floor(chars.length / 2))
+        : Math.min(chars.length - 1, Math.max(1, Number(mode) || 1));
+      return {
+        head: chars.slice(0, chars.length - take).join(''),
+        tail: chars.slice(-take).join(''),
+        latin: false
+      };
+    }
+
+    if (chars.length < 2) return { head: name, tail: '', latin: hasLatin };
+    // 纯拉丁：全大写当缩写（NASA、IBM1401），不切。
+    if (!/[a-z]/.test(name)) return { head: name, tail: '', latin: hasLatin };
+    // 英文没有「框几个字」这回事，单词边界就是边界；none 只对中文有意义。
+    if (mode === 'none') return { head: name, tail: '', latin: true };
+
+    // 驼峰：最后一个大写字母处断开。
+    var cut = -1;
+    for (var i = 1; i < chars.length; i++) {
+      if (/[A-Z]/.test(chars[i])) cut = i;
+    }
+    if (cut > 0) {
+      return { head: chars.slice(0, cut).join(''), tail: chars.slice(cut).join(''), latin: true };
+    }
+
+    // 一个词、没有驼峰：不做块，免得把单词劈开。
+    return { head: name, tail: '', latin: true };
+  }
+
+  function paintBrand(name, forcedMode) {
     var node = el('brand-name');
     if (!node) return;
-    var chars = Array.from(String(name || '夜读'));
+    var mode = forcedMode == null ? ((settings && settings.brandTail) || 'auto') : forcedMode;
+    var split = splitBrand(name, mode);
     node.textContent = '';
-    if (chars.length < 2) { node.textContent = chars.join(''); return; }
+    // 楷体的拉丁字形是细脚等宽，拿来排英文整个人都虚了；含拉丁就换无衬线。
+    node.classList.toggle('is-latin', !!split.latin);
     var first = document.createElement('span');
     first.className = 'brand-first';
-    first.textContent = chars.slice(0, -1).join('');
+    first.textContent = split.head;
+    node.appendChild(first);
+    if (!split.tail) return;
     var last = document.createElement('span');
     last.className = 'brand-last';
-    last.textContent = chars[chars.length - 1];
-    node.appendChild(first);
+    last.textContent = split.tail;
     node.appendChild(last);
+  }
+
+  // 品牌色 / 品牌字体 / 副标题字体全走 CSS 变量：有值就写上，没值就删掉，
+  // 删了自然回到主题原本的样子，不需要任何 DOM 手术。预览也走这同一个函数，
+  // 传覆盖值进来即可，不会碰已保存的设置。
+  var FONT_VARS = { kai: '--kai', song: '--serif', sans: '--sans', li: '--li' };
+
+  function applyBrandStyle(over) {
+    over = over || {};
+    var root = document.documentElement;
+    var color = String(over.brandColor !== undefined ? over.brandColor : (settings && settings.brandColor) || '').toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(color)) {
+      root.style.setProperty('--brand-accent', color);
+      // 块里的字色按底色亮度定：亮底转黑、暗底转白。0.62 这个坎是按
+      // 常见取色试出来的——琥珀 #FFA500 亮度约 0.66，恰好落回黑字。
+      var r = parseInt(color.slice(1, 3), 16);
+      var g = parseInt(color.slice(3, 5), 16);
+      var b = parseInt(color.slice(5, 7), 16);
+      var bright = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      root.style.setProperty('--brand-ink', bright > 0.62 ? '#0B121C' : '#FFFFFF');
+    } else {
+      root.style.removeProperty('--brand-accent');
+      root.style.removeProperty('--brand-ink');
+    }
+    var font = over.brandFont !== undefined ? over.brandFont : (settings && settings.brandFont) || '';
+    if (font && FONT_VARS[font]) root.style.setProperty('--f-brand', 'var(' + FONT_VARS[font] + ')');
+    else root.style.removeProperty('--f-brand');
+    var sub = over.subFont !== undefined ? over.subFont : (settings && settings.subFont) || '';
+    if (sub && FONT_VARS[sub]) root.style.setProperty('--f-sub', 'var(' + FONT_VARS[sub] + ')');
+    else root.style.removeProperty('--f-sub');
   }
 
   function applyAll(next) {
@@ -423,6 +527,7 @@
     applyTextEffect(settings.textEffect || 'soft');
     markTypefaceSupport();
     paintBrand(settings.systemName || '夜读');
+    applyBrandStyle();
     el('brand-sub').textContent = settings.subtitle || '我的书房';
     // 整页模式下标题要说清自己在哪，别写成书房名，容易以为没跳转。
     document.title = isPage
@@ -430,6 +535,19 @@
       : (settings.systemName || '夜读') + ' · ' + (settings.subtitle || '我的书房');
     el('set-name').value = settings.systemName || '';
     el('set-subtitle').value = settings.subtitle || '';
+    var tailSel = el('set-brand-tail');
+    if (tailSel) tailSel.value = settings.brandTail || 'auto';
+    var brandFontSel = el('set-brand-font');
+    if (brandFontSel) brandFontSel.value = settings.brandFont || '';
+    var subFontSel = el('set-sub-font');
+    if (subFontSel) subFontSel.value = settings.subFont || '';
+    var colorFollow = el('set-brand-color-follow');
+    var colorInput = el('set-brand-color');
+    if (colorFollow) colorFollow.checked = !settings.brandColor;
+    if (colorInput) {
+      colorInput.disabled = !!(colorFollow && colorFollow.checked);
+      colorInput.value = settings.brandColor || '#FFA500';
+    }
     el('set-guestbook-token').value = settings.guestbookToken || '';
     var gbState = el('guestbook-sync-state');
     if (gbState) gbState.textContent = settings.guestbookToken ? '已配置' : '未配置，留言只存本机';
@@ -640,6 +758,11 @@
     var body = {
       systemName: el('set-name').value,
       subtitle: el('set-subtitle').value,
+      brandTail: el('set-brand-tail') ? el('set-brand-tail').value : 'auto',
+      brandColor: (el('set-brand-color-follow') && el('set-brand-color-follow').checked) || !el('set-brand-color')
+        ? '' : el('set-brand-color').value,
+      brandFont: el('set-brand-font') ? el('set-brand-font').value : '',
+      subFont: el('set-sub-font') ? el('set-sub-font').value : '',
       theme: pendingTheme,
       typeface: pendingTypeface,
       textEffect: pendingTextEffect,
@@ -809,12 +932,48 @@
     if (e.key === 'Enter') { e.preventDefault(); addFolder(); }
   });
 
+  // 品牌名、高亮档位、颜色、字体都要当场看见：改一个字、换一档、挑个色，
+  // 顶栏那个牌子立刻跟着变，否则得保存、回首页、再进设置来回试，谁也试不出手感。
+  function previewBrand() {
+    var sel = el('set-brand-tail');
+    paintBrand(el('set-name').value, sel ? sel.value : undefined);
+  }
+  function previewBrandStyle() {
+    var follow = el('set-brand-color-follow');
+    var input = el('set-brand-color');
+    applyBrandStyle({
+      brandColor: (follow && follow.checked) || !input ? '' : input.value,
+      brandFont: el('set-brand-font') ? el('set-brand-font').value : undefined,
+      subFont: el('set-sub-font') ? el('set-sub-font').value : undefined
+    });
+  }
+  if (el('set-name')) el('set-name').addEventListener('input', previewBrand);
+  if (el('set-brand-tail')) el('set-brand-tail').addEventListener('change', previewBrand);
+  if (el('set-brand-color')) {
+    el('set-brand-color').addEventListener('input', function () {
+      // 一上手选色就自动退出「跟随主题」，不然选了也不生效，像控件坏了。
+      var follow = el('set-brand-color-follow');
+      if (follow && follow.checked) follow.checked = false;
+      el('set-brand-color').disabled = false;
+      previewBrandStyle();
+    });
+  }
+  if (el('set-brand-color-follow')) {
+    el('set-brand-color-follow').addEventListener('change', function () {
+      var follow = el('set-brand-color-follow');
+      var input = el('set-brand-color');
+      if (input) input.disabled = follow.checked;
+      previewBrandStyle();
+    });
+  }
+  if (el('set-brand-font')) el('set-brand-font').addEventListener('change', previewBrandStyle);
+  if (el('set-sub-font')) el('set-sub-font').addEventListener('change', previewBrandStyle);
+
   el('bg-dim').addEventListener('input', function (e) {
     el('bg-dim-out').textContent = e.target.value + '%';
     settings.background.dim = Number(e.target.value) / 100;
     applyBackground();
-  });
-  el('bg-blur').addEventListener('input', function (e) {
+  });  el('bg-blur').addEventListener('input', function (e) {
     el('bg-blur-out').textContent = e.target.value + 'px';
     settings.background.blur = Number(e.target.value);
     applyBackground();

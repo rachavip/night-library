@@ -670,13 +670,12 @@ app.get('/api/music/cover/:id', (req, res) => {
 });
 
 app.get('/api/stats', (req, res) => {
-  // 计数按书架上的卡片算，不按文件算：一本 epub + 一本 pdf 只算一条，两种格式各记一次。
-  // 否则顶栏写 815、书架只摆 728 张，两个数对不上会让人以为书丢了。
+  // 计数按书（份）算，不按卡片算：归并只是把同一本书的几份并到同一张封面下，
+  // 份都还在书库里——4 份合成 1 个封面仍是 4 本书，「藏书 N 册」就得数出 4。
+  // 卡片数只在渲染书架时有用，视图自己会分组，这里不再往 count 里塞。
   const countFormats = list => {
     const out = {};
-    library.groupSameCover(list).forEach(row => {
-      row.formats.forEach(f => { out[f] = (out[f] || 0) + 1; });
-    });
+    list.forEach(b => { out[b.format] = (out[b.format] || 0) + 1; });
     return out;
   };
   const visible = [];
@@ -684,13 +683,10 @@ app.get('/api/stats', (req, res) => {
   currentIndex.books.forEach(b => {
     (hiddenStore.has(hiddenState, b.id) ? hidden : visible).push(b);
   });
-  const allGroups = library.groupSameCover(currentIndex.books);
-  const visibleGroups = library.groupSameCover(visible);
-  const hiddenGroups = library.groupSameCover(hidden);
   res.json({
-    count: allGroups.length,
-    hiddenCount: hiddenGroups.length,
-    visibleCount: visibleGroups.length,
+    count: currentIndex.books.length,
+    hiddenCount: hidden.length,
+    visibleCount: visible.length,
     scannedAt: currentIndex.scannedAt,
     lastScan: currentIndex.stats || null,
     formats: countFormats(currentIndex.books),

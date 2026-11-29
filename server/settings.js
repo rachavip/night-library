@@ -20,6 +20,15 @@ const MUSIC_SERVICES = [
 const DEFAULTS = {
   systemName: '夜读',
   subtitle: '我的书房',
+  // 品牌名里「橘底黑字」那一块框几个字。'auto' 按名字长度对半（夜读 1+1、
+  // 听风静心 2+2），也可以写死 '1'/'2'/'3' 只框末尾几个字，'none' 则整串白字。
+  // 有人就是想让某个字单独跳出来（「心」是重点），这种事不该由代码替人决定。
+  brandTail: 'auto',
+  // 品牌强调色（描边框 + 橘底块）。空 = 跟随主题的 --amber。
+  brandColor: '',
+  // 品牌名字体 / 副标题字体。空 = 跟随全局排版。
+  brandFont: '',
+  subFont: '',
   theme: 'night',
   typeface: 'kai',
   textEffect: 'soft',
@@ -107,6 +116,13 @@ const THEMES = new Set(['night', 'paper', 'ink', 'tide']);
 // :root[data-typeface="..."]，默认 kai 直接写在 :root 上。
 const TYPEFACES = new Set(['kai', 'song', 'sans', 'li']);
 const TEXT_EFFECTS = new Set(['soft', 'crisp', 'off']);
+// 品牌高亮块的字数：auto 跟名字长度对半，其余是写死的字数，none 为不加底色。
+const BRAND_TAILS = new Set(['auto', '1', '2', '3', 'none']);
+// 品牌名与副标题的字体。空串 = 跟随全局排版（tokens.css 里 data-typeface 定的那套）；
+// 其余值对应 tokens.css 的 --kai / --serif / --sans / --li 四族字体。
+const BRAND_FONTS = new Set(['kai', 'song', 'sans', 'li']);
+// 品牌强调色只认 #RRGGBB；空串 = 跟随主题的 --amber（主题切换时跟着变）。
+const BRAND_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -181,6 +197,13 @@ async function load(cfg) {
     const out = clone(DEFAULTS);
     out.systemName = cleanString(raw.systemName, 40, DEFAULTS.systemName);
     out.subtitle = cleanString(raw.subtitle, 60, DEFAULTS.subtitle);
+    if (BRAND_TAILS.has(String(raw.brandTail))) out.brandTail = String(raw.brandTail);
+    if (BRAND_COLOR_RE.test(String(raw.brandColor || ''))) out.brandColor = String(raw.brandColor).toLowerCase();
+    else out.brandColor = '';
+    if (BRAND_FONTS.has(String(raw.brandFont))) out.brandFont = String(raw.brandFont);
+    else out.brandFont = '';
+    if (BRAND_FONTS.has(String(raw.subFont))) out.subFont = String(raw.subFont);
+    else out.subFont = '';
     if (THEMES.has(raw.theme)) out.theme = raw.theme;
     if (TYPEFACES.has(raw.typeface)) out.typeface = raw.typeface;
     if (TEXT_EFFECTS.has(raw.textEffect)) out.textEffect = raw.textEffect;
@@ -232,6 +255,16 @@ function merge(current, input) {
   }
   if (Object.prototype.hasOwnProperty.call(src, 'subtitle')) {
     out.subtitle = cleanString(src.subtitle, 60, DEFAULTS.subtitle);
+  }
+  if (BRAND_TAILS.has(String(src.brandTail))) out.brandTail = String(src.brandTail);
+  if (Object.prototype.hasOwnProperty.call(src, 'brandColor')) {
+    out.brandColor = BRAND_COLOR_RE.test(String(src.brandColor || '')) ? String(src.brandColor).toLowerCase() : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(src, 'brandFont')) {
+    out.brandFont = BRAND_FONTS.has(String(src.brandFont)) ? String(src.brandFont) : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(src, 'subFont')) {
+    out.subFont = BRAND_FONTS.has(String(src.subFont)) ? String(src.subFont) : '';
   }
   if (THEMES.has(src.theme)) out.theme = src.theme;
   if (TYPEFACES.has(src.typeface)) out.typeface = src.typeface;

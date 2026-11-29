@@ -64,7 +64,9 @@ button { cursor: pointer; }
      收到 1 之后框高约 32px，跑马圈刚好咬着字。 */
   line-height: 1;
   padding: 1px 5px;
-  border: 1px solid var(--amber);
+  /* 描边框跟橘底块共用一支笔：--brand-accent 在设置里可改，
+     不写的时候回落到主题自己的 --amber，四个主题各是各的颜色。 */
+  border: 1px solid var(--brand-accent, var(--amber));
   border-radius: 4px;
   /* .brand 的字距是给整个品牌留的，这里两字要贴紧，单独收回来。 */
   letter-spacing: 0;
@@ -75,10 +77,17 @@ button { cursor: pointer; }
 .brand-last {
   margin-left: 2px;
   padding: 0 4px;
-  color: #0B121C;
-  background: #FFA500;
+  /* 字色也是设置里按底色亮度算出来的：亮底黑字、暗底白字。 */
+  color: var(--brand-ink, #0B121C);
+  background: var(--brand-accent, #FFA500);
   border-radius: 3px;
 }
+/* 书房名换英文时，字体得跟着语种换。楷体的拉丁字形是细脚等宽的，排
+   「password」这种词发虚、重心也散；换成无衬线再放开一点字距，才立得住。
+   判断在 paintBrand 里做，只有「全拉丁」的名字才会带上这个类。 */
+#brand-name.is-latin { font-family: var(--sans); letter-spacing: .01em; }
+#brand-name.is-latin .brand-first,
+#brand-name.is-latin .brand-last { font-family: var(--sans); }
 /* 纸笺是浅色主题，白字会消失，改用该主题的正文字色。 */
 :root[data-app-theme="paper"] .brand-first { color: var(--paper); }
 /* 图标本体四周有留白，按 30px 摆出来的实际大小比 28px 的「夜读」还小一圈。
@@ -93,7 +102,7 @@ button { cursor: pointer; }
 }
 @media (max-width: 720px) { .brand-logo { width: 38px; height: 38px; } }
 .brand-sub {
-  font-family: var(--sans);
+  font-family: var(--f-sub, var(--sans));
   font-size: 13px;
   letter-spacing: 1px;
   color: var(--dim);
@@ -1366,6 +1375,34 @@ body.is-tidying .toast { bottom: 118px; }
   font-size: 14px;
 }
 .field input:focus { border-color: var(--amber); outline: none; }
+/* 下拉框和输入框长一样，否则设置页里它是一件灰扑扑的系统控件。
+   color-scheme 是给弹出的选项列表用的，不然暗色页面上会闪一块白底。 */
+.field select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px 10px;
+  color: var(--paper);
+  background: var(--night-900);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 14px;
+  color-scheme: dark;
+}
+.field select:focus { border-color: var(--amber); outline: none; }
+/* 取色器：原生控件太高太方，收成一根色条；禁用态是「跟随主题」勾着的时候。 */
+.field input[type="color"] {
+  display: block;
+  width: 72px;
+  height: 34px;
+  margin-top: 5px;
+  padding: 3px;
+  background: var(--night-900);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.field input[type="color"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .check-field { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; color: var(--paper); font-size: 14px; cursor: pointer; }
 .check-field input { width: 15px; height: 15px; margin: 0; accent-color: var(--amber); cursor: pointer; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -41,6 +41,33 @@
           <h3>名称</h3>
           <label class="field">系统名称<input id="set-name" type="text" maxlength="40" placeholder="夜读"></label>
           <label class="field">副标题<input id="set-subtitle" type="text" maxlength="60" placeholder="我的书房"></label>
+          <label class="field">品牌高亮<select id="set-brand-tail">
+            <option value="auto">自动：按字数对半</option>
+            <option value="1">只高亮最后 1 个字</option>
+            <option value="2">只高亮最后 2 个字</option>
+            <option value="3">只高亮最后 3 个字</option>
+            <option value="none">不加底色，整串白字</option>
+          </select></label>
+          <p class="hint">顶栏那个牌子左边白字、右边橘底黑字，这里定它们的分界。想让某个字单独跳出来（比如「听风静心」的「心」）就选「最后 1 个字」。英文名不看这一项——英文按单词切。</p>
+          <div class="field-row">
+            <label class="field">品牌字体<select id="set-brand-font">
+              <option value="">跟随全局排版</option>
+              <option value="kai">楷体</option>
+              <option value="song">宋体</option>
+              <option value="sans">黑体</option>
+              <option value="li">隶书</option>
+            </select></label>
+            <label class="field">副标题字体<select id="set-sub-font">
+              <option value="">跟随全局排版</option>
+              <option value="kai">楷体</option>
+              <option value="song">宋体</option>
+              <option value="sans">黑体</option>
+              <option value="li">隶书</option>
+            </select></label>
+          </div>
+          <label class="check-field"><input type="checkbox" id="set-brand-color-follow" checked> 品牌颜色跟随主题</label>
+          <label class="field">品牌颜色<input id="set-brand-color" type="color" value="#FFA500"></label>
+          <p class="hint">颜色只管品牌那一圈描边框和橘底块，正文与按钮不受影响。挑浅色时块里的字会自动转白，深色转黑，不用自己算对比。</p>
         </section>
 
         <section class="setting-group">
