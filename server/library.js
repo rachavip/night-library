@@ -1314,13 +1314,20 @@ function boneKey(book) {
   return bone + '\u0001' + digitsForCompare(name) + '\u0001' + parenVolTag(book);
 }
 
-function withFormats(group) {
-  const sorted = group.slice().sort((a, b) => {
+// 把一张合并卡上的几份排成展示顺序：能重排版的在前（EPUB > AZW3 > MOBI >
+// PDF > TXT），同格式体积大的在前。详情面板的格式行和阅读页顶部的切换条
+// 都用这个顺序，两处看到的第几份永远一致。
+function sortVariants(group) {
+  return group.slice().sort((a, b) => {
     const ra = FORMAT_RANK[a.format] != null ? FORMAT_RANK[a.format] : 9;
     const rb = FORMAT_RANK[b.format] != null ? FORMAT_RANK[b.format] : 9;
     if (ra !== rb) return ra - rb;
     return (b.size || 0) - (a.size || 0);
   });
+}
+
+function withFormats(group) {
+  const sorted = sortVariants(group);
   const primary = sorted[0];
   // 同一格式可能有不止一份：同一本书的「大字号版」和「小字号版」两个 PDF，
   // 内容一样、页码和体积不同。这种不能当成一种格式合掉，得各自留个入口，
@@ -1413,6 +1420,7 @@ module.exports = {
   saveProgress,
   sortBooks,
   groupSameCover,
+  sortVariants,
   stemKey,
   stemBone,
   boneKey,

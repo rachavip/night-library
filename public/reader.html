@@ -16,6 +16,8 @@
       <span id="book-author"></span>
     </div>
     <div class="controls">
+      <!-- 同一张合并卡上有好几份格式时，这里排一排切换；单份的书保持隐藏。 -->
+      <div class="fmt-switch" id="fmt-switch" role="group" aria-label="切换阅读格式" hidden></div>
       <div class="zoom-group" id="zoom-group" hidden>
         <select id="zoom-mode" aria-label="缩放方式">
           <option value="fit-width">匹配宽度</option>

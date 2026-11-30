@@ -837,7 +837,20 @@ app.post('/api/books/hide', async (req, res) => {
 app.get('/api/book/:id', (req, res) => {
   const book = findBook(req.params.id);
   if (!book) return res.status(404).json({ error: '没有找到这本书' });
-  res.json(decorate(book, shelfIndex()));
+  // 同一张合并卡上的其他份：阅读页顶部的格式切换条要用。groupSameCover 返回的
+  // 就是排好序的卡片行（EPUB>AZW3>MOBI>PDF>TXT，同格式大体积在前），variants
+  // 里带着 PDF(1)/(2) 的编号，第一份就是详情面板加粗的那份，两处看到的
+  // 「第几份」永远一致。
+  const row = library.groupSameCover(currentIndex.books)
+    .find(r => (r.variants || []).some(v => v.id === book.id));
+  const siblings = row ? row.variants.map((v, i) => ({
+    id: v.id,
+    format: v.format,
+    nth: v.nth || 0,
+    size: v.size || 0,
+    primary: i === 0
+  })) : [];
+  res.json({ ...decorate(book, shelfIndex()), siblings });
 });
 
 // Force one book through a complete re-scrape. This is the escape hatch for a

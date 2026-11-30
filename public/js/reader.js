@@ -1445,6 +1445,39 @@
   // wording in one place and the styling identical.
   window.nightReaderToast = toast;
 
+  /* ---------------- 格式切换条 ---------------- */
+  // 同一张合并卡上有好几份（EPUB + 两个 PDF 之类）时，顶栏排一排随时换。
+  // 当前份点亮；点别的份先记进 localStorage（键挂在这张卡的第一份上，
+  // 组员固定所以键也固定），下次从书架点这张卡就直接开上次那份。
+  function renderFmtSwitch(book) {
+    var bar = document.getElementById('fmt-switch');
+    if (!bar) return;
+    var list = (book.siblings && book.siblings.length > 1) ? book.siblings : null;
+    if (!list) return;
+    var head = list.find(function (s) { return s.primary; }) || list[0];
+    var sizeText = function (n) {
+      if (!n) return '';
+      return n >= 1048576 ? (n / 1048576).toFixed(0) + ' MB' : (n / 1024).toFixed(0) + ' KB';
+    };
+    bar.innerHTML = list.map(function (s) {
+      var label = String(s.format || '').toUpperCase() + (s.nth ? '(' + s.nth + ')' : '');
+      var cls = 'fmt-item' + (s.id === id ? ' is-current' : '') + (s.primary ? ' is-primary' : '');
+      return '<button type="button" class="' + cls + '" data-id="' + encodeURIComponent(s.id) +
+        '" title="' + esc(label + '，' + sizeText(s.size) + (s.primary ? '（默认）' : '')) + '">' +
+        esc(label) + '</button>';
+    }).join('');
+    bar.hidden = false;
+    bar.addEventListener('click', function (e) {
+      var btn = e.target.closest('.fmt-item');
+      if (!btn) return;
+      var target = decodeURIComponent(btn.getAttribute('data-id'));
+      if (target === id) return;
+      try { localStorage.setItem('nl-open:' + head.id, target); } catch (err) { /* 私有模式下存不进就退回默认 */ }
+      // 同一本书的另一份，直接跳过去，不留在旧页面。
+      location.href = '/reader?id=' + target;
+    });
+  }
+
   /* ---------------- boot ---------------- */
   async function boot() {
     if (!id) return showError('没有指定书籍。');
@@ -1463,6 +1496,7 @@
       var book = await api('/api/book/' + encodeURIComponent(id));
       titleEl.textContent = book.title || '未命名';
       authorEl.textContent = book.author || '佚名';
+      renderFmtSwitch(book);
       saved = book.progress;
       if (book.format === 'mobi' || book.format === 'azw3') {
         // Unpacking runs on the NAS and is not instant: ask for it first so a

@@ -70,6 +70,17 @@ button { cursor: pointer; }
   transition: color .18s var(--ease), border-color .18s var(--ease);
 }
 .controls button:hover { color: var(--accent); border-color: var(--accent); }
+/* ---------- 格式切换条 ---------- */
+/* 同一张合并卡有多份（EPUB + 两个 PDF 之类）时出现在顶栏最左。按钮沿用
+   .controls button 的底子：当前份点亮（你正在读的）、默认份加粗（不切换
+   会打开的那份），两句话把「现在在哪」和「不选会怎样」一次说完。 */
+.fmt-switch { display: flex; align-items: center; gap: 4px; margin-right: 4px; }
+/* flex 会盖过浏览器自带的 [hidden]，不写这条单份的书会露出一个空条。 */
+.fmt-switch[hidden] { display: none; }
+.fmt-switch .fmt-item { padding: 6px 8px; }
+.fmt-switch .fmt-item.is-primary { font-weight: 700; }
+.fmt-switch .fmt-item.is-current { color: var(--accent); border-color: var(--accent); }
+.fmt-switch .fmt-item.is-current:hover { color: var(--accent); border-color: var(--accent); }
 .font-group { display: flex; align-items: center; gap: 2px; }
 /* `display: flex` above beats the browser's own `[hidden] { display: none }`,
    so setting `.hidden = true` on this group did nothing and the − 18 + control

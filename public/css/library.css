@@ -875,9 +875,9 @@ button.shelf-picker-row:hover { color: var(--amber); }
   font-size: 11px;
   letter-spacing: 0.5px;
 }
-/* 收起只是「藏书」那条线上的事：点开丛书时它们照样列出来，给个记号说明状态，
-   否则会让人以为隐藏没生效。 */
-.book.is-put-away .cover img { opacity: 0.5; }
+/* 收起只是「藏书」那条线上的事：点开丛书时它们照样列出来，给个文字角标
+   说明状态就够了。封面不压暗——书只是换了个分类，图像本身没任何问题，
+   压半透明既难看，在「隐藏」那一格里更是毫无意义（那里的书全都是收起的）。 */
 .putaway-tag {
   position: absolute;
   left: 8px;
@@ -1615,6 +1615,41 @@ html:not(.is-admin) #select-mode[disabled],
 html:not(.is-admin) #empty-rescan[disabled] {
   cursor: not-allowed;
 }
+
+/* 同一把锁覆盖其余管理入口：丛书行的 ✎/×、新建/恢复丛书、详情面板的
+   隐藏/重扫/状态/书单/转换、整理模式的批量条。全站一个口径：访客看得见，
+   灰着点不动。JS 那边所有写请求也过同一道 canWrite() 守卫，两道都在。 */
+html:not(.is-admin) #rail-series-new,
+html:not(.is-admin) #rail-series-reset,
+html:not(.is-admin) #batch-all,
+html:not(.is-admin) #batch-hide,
+html:not(.is-admin) #batch-unhide,
+html:not(.is-admin) #batch-series,
+html:not(.is-admin) #batch-move,
+html:not(.is-admin) #book-sheet-rescan,
+html:not(.is-admin) #book-sheet-hide,
+html:not(.is-admin) #book-sheet-shelf-btn,
+html:not(.is-admin) #shelf-new-btn,
+html:not(.is-admin) #series-new-btn,
+html:not(.is-admin) .convert-btn {
+  opacity: 0.4;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+
+/* 丛书行的小图标平时 hover 才显形；游客连 hover 都不给，免得以为能点。 */
+html:not(.is-admin) .rail-item .rail-x,
+html:not(.is-admin) .rail-item .rail-edit,
+html:not(.is-admin) .rail-item:hover .rail-x,
+html:not(.is-admin) .rail-item:hover .rail-edit,
+html:not(.is-admin) .rail-item:focus-visible .rail-x,
+html:not(.is-admin) .rail-item:focus-visible .rail-edit {
+  opacity: 0.18;
+  cursor: not-allowed;
+}
+/* 这里不断 pointer-events：点下去要让 JS 守卫弹那句「去 /settings 验证」，
+   比毫无反应地灰着更说得清。tabindex 已置 -1，键盘走不到这里。 */
+html.is-locked .rail-series-row { cursor: pointer; } /* 点丛书名筛选仍是读操作 */
 
 /* ---------- 首次部署的提示条 ----------
  * 密码还是 admin 的时候，管理权是冻结的，扫描与整理都是灰的。

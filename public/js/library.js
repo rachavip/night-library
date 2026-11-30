@@ -134,11 +134,23 @@
     }).join('') + '</span>';
   }
 
+  // 点一张合并卡时打开哪份：上次在阅读页用切换条换过格式，那里会把选择记进
+  // localStorage（键挂在这张卡的第一份上）。有记录且那份还在卡上就开它，
+  // 否则开默认的第一份——「好读的在前」仍是兜底。
+  function openTarget(book) {
+    var list = (book.variants && book.variants.length) ? book.variants : null;
+    if (!list || list.length < 2) return book.id;
+    var stored = null;
+    try { stored = localStorage.getItem('nl-open:' + list[0].id); } catch (e) { /* 无痕模式等 */ }
+    if (stored && list.some(function (v) { return v.id === stored; })) return stored;
+    return list[0].id;
+  }
+
   function card(book) {
     var percent = pct(book);
     // Open in a new tab so an embedded music player on the shelf keeps
     // playing while the reader is open.
-    var href = '/reader?id=' + encodeURIComponent(book.id);
+    var href = '/reader?id=' + encodeURIComponent(openTarget(book));
     var target = ' target="_blank" rel="noopener"';
     var picked = state.selected.has(book.id);
     // 隐藏只管「藏书」那条线：点开一个丛书时，收起的书也会出现在这里，
@@ -396,6 +408,8 @@
       railSeriesReset.textContent = '↺ 恢复 ' + mutedCount;
       railSeriesReset.title = '把收起的 ' + mutedCount + ' 个自动丛书放回左侧';
     }
+    // 丛书行是 innerHTML 重建的，新建的 ✎/× 和 draggable 不继承之前的锁，重上一次。
+    if (!mayWrite) lockAdminButtons();
   }
 
   async function loadShelves() {
@@ -413,6 +427,7 @@
   }
 
   async function createSeries() {
+    if (!canWrite()) return null;
     var name = window.prompt('新丛书叫什么？（比如：西游记、二十四史、菜谱）', '');
     if (name === null) return null;
     name = name.trim();
@@ -439,6 +454,7 @@
   // 自动丛书的组名来自书名里的词，往往带着版本号或半截后缀，所以允许改。
   // 改名只换显示，归组的规则不动。
   async function renameSeries(id) {
+    if (!canWrite()) return;
     var item = shelves.find(function (s) { return s.id === id; });
     if (!item) return;
     var next = window.prompt('把「' + item.name + '」改成什么名字？', item.name);
@@ -460,6 +476,7 @@
   }
 
   async function mergeInto(fromId, item, next, match) {
+    if (!canWrite()) return;
     var ask = '已有「' + match.name + '」分组' + (match.auto ? '（自动归组）' : '') +
       '，共 ' + match.count + ' 本。\n\n把「' + item.name + '」（' + item.count + ' 本）并进去吗？' +
       (match.auto
@@ -479,6 +496,7 @@
   }
 
   async function restoreSeries() {
+    if (!canWrite()) return;
     var n = mutedCount;
     try {
       await api('/api/series/restore', { method: 'POST' });
@@ -490,6 +508,7 @@
   }
 
   async function deleteSeries(id) {
+    if (!canWrite()) return;
     var item = shelves.find(function (s) { return s.id === id; });
     if (!item) return;
     // 自动组删掉下次扫描又会长出来，所以这里记成「不再显示」，可以从组头恢复。
@@ -578,6 +597,9 @@
   }
 
   railSeries.addEventListener('dragstart', function (e) {
+    // 排序会写进 series.json，跟改名删除一样是管理操作。这里静默拒绝，
+    // 跟拖动时的提示条保持一致（toast 会把人从拖拽里打断）。
+    if (!mayWrite) return;
     var item = e.target.closest ? e.target.closest('[data-series]') : null;
     if (!item) return;
     draggedId = item.getAttribute('data-series');
@@ -905,7 +927,8 @@
     var src = String(book.format || '').toLowerCase();
     sheetConvert.innerHTML = CONVERT_ORDER.map(function (t) {
       var self = t === src;
-      var ok = !self && !CONVERT_NEEDS_CALIBRE[t] && caps[t] !== false;
+      // 转换吃 NAS 的 CPU，也是管理操作；游客一律灰掉，跟服务端白名单对齐。
+      var ok = mayWrite && !self && !CONVERT_NEEDS_CALIBRE[t] && caps[t] !== false;
       var title = self
         ? '已经是 ' + CONVERT_LABEL[t] + ' 格式'
         : (CONVERT_NEEDS_CALIBRE[t]
@@ -1000,6 +1023,7 @@
   sheetConvert.addEventListener('click', async function (e) {
     var btn = e.target.closest ? e.target.closest('button[data-fmt]') : null;
     if (!btn || btn.disabled || !sheetBook) return;
+    if (!canWrite()) return;
     var fmt = btn.getAttribute('data-fmt');
     var label = CONVERT_LABEL[fmt] || String(fmt).toUpperCase();
     var bookId = sheetBook.id;
@@ -1149,6 +1173,7 @@
   sheetState.addEventListener('click', async function (e) {
     var btn = e.target.closest ? e.target.closest('button[data-status]') : null;
     if (!btn || !sheetBook) return;
+    if (!canWrite()) return;
     var want = btn.getAttribute('data-status');
     if (want === sheetBook.status) return;
     if (want === 'unread' && !window.confirm('标记为未读会清空这本书的阅读位置，下次从第一页开始。确定吗？')) return;
@@ -1179,6 +1204,7 @@
   pickerList.addEventListener('change', async function (e) {
     var cb = e.target.closest ? e.target.closest('input[data-shelf]') : null;
     if (!cb || !sheetBook) return;
+    if (!canWrite()) { cb.checked = !cb.checked; return; }
     cb.disabled = true;
     var shelfId = cb.getAttribute('data-shelf');
     try {
@@ -1205,6 +1231,7 @@
   }
 
   document.getElementById('shelf-new-btn').addEventListener('click', async function () {
+    if (!canWrite()) return;
     var name = pickerInput.value.trim();
     if (!name) { pickerInput.focus(); return; }
     var ids = sheetBook ? [sheetBook.id] : [];
@@ -1241,6 +1268,7 @@
 
   async function rescanOne() {
     if (!sheetBook) return;
+    if (!canWrite()) return;
     var id = sheetBook.id;
     sheetRescan.disabled = true;
     sheetRescan.textContent = '扫描中…';
@@ -1392,11 +1420,12 @@
   sheetClose.addEventListener('click', closeSheet);
   sheetRescan.addEventListener('click', rescanOne);
   sheetOpen.addEventListener('click', function () {
-    if (sheetBook) window.open('/reader?id=' + encodeURIComponent(sheetBook.id), '_blank', 'noopener');
+    if (sheetBook) window.open('/reader?id=' + encodeURIComponent(openTarget(sheetBook)), '_blank', 'noopener');
   });
   // 单本隐藏：不用先进「整理」，从详情面板点一下就收起来。
   sheetHide.addEventListener('click', async function () {
     if (!sheetBook) return;
+    if (!canWrite()) return;
     var book = sheetBook;
     var want = !book.hidden;
     var name = book.title || '未命名';
@@ -1463,6 +1492,7 @@
   }
 
   async function hideSelected(hidden) {
+    if (!canWrite()) return;
     // 选中的是卡片，一次要收起的是这张卡片背后的每一份文件。
     var picked = state.selected.size;
     var ids = [];
@@ -1543,6 +1573,7 @@
   }
 
   async function addSelectedToSeries(id) {
+    if (!canWrite()) return;
     var ids = Array.from(state.selected);
     if (!ids.length) return;
     var item = shelves.find(function (s) { return s.id === id; });
@@ -1557,6 +1588,7 @@
   }
 
   async function moveSelectedToSeries(id) {
+    if (!canWrite()) return;
     var ids = Array.from(state.selected);
     if (!ids.length) return;
     var item = shelves.find(function (s) { return s.id === id; });
@@ -1575,6 +1607,7 @@
 
   // 名字撞上自动组：自动组是按书名算的，收不了书，只能先转成手动组。
   async function joinAutoGroup(name, match, ids) {
+    if (!canWrite()) return null;
     var ok = window.confirm('已有「' + match.name + '」分组（自动归组，' + match.count + ' 本）。\n\n' +
       '把这 ' + ids.length + ' 本合并进去吗？合并后这一组改为手动维护，原有的 ' + match.count + ' 本一起保留。');
     if (!ok) return null;
@@ -1613,6 +1646,7 @@
     else addSelectedToSeries(id);
   });
   document.getElementById('series-new-btn').addEventListener('click', async function () {
+    if (!canWrite()) return;
     var name = seriesNewName.value.trim();
     if (!name) { seriesNewName.focus(); return; }
     if (!state.selected.size) { toast('先勾选几本书'); return; }
@@ -1910,17 +1944,77 @@
     document.body.appendChild(bar);
   }
 
+  // 能不能改数据，全站只认这一个布尔。默认值 false——在 /api/auth/status
+  // 回来之前，所有人都按游客对待，宁可少给，不可多给。
+  var mayWrite = false;
+  var WRITE_HINT = '先在地址栏打开 /settings 并验证管理员密码';
+
   /**
-   * 扫描、整理会动数据，只有验过密码的人能用。这里不是把它们藏起来，而是灰着锁上：
-   * 访客看得见书房能做什么，点不动。进过一次 /settings 拿到票据，刷新就恢复。
-   * 光靠 CSS 灰掉不够——按钮还在，键盘和脚本照样能点，所以真 disabled。
+   * 写操作统一闸门。服务端已经默认拒绝所有 POST/PUT/DELETE 了（白名单只放行读），
+   * 这里再拦一道，是为了不让访客点了弹输入框、填完才吃一个 401——那种体验像坏了。
+   * 按钮真 disabled 是第二道；有些入口是 span role=button、没法 disabled（丛书行的
+   * ✎ 和 ×），就靠这一道兜住键盘和脚本触发。
+   */
+  function canWrite() {
+    if (mayWrite) return true;
+    toast(WRITE_HINT);
+    return false;
+  }
+
+  /**
+   * 所有会动数据的控件，访客一律灰着锁上：看得见书房能做什么，但点不动。
+   * 不是藏起来——藏了访客不知道少了什么。真 button 用 disabled，span 角色按钮
+   * （丛书行的 ✎/×）用 pointer-events + tabindex 断掉鼠标和键盘两条路。
+   * 动态生成的按钮在每次 renderRail / renderSheet 之后会重新过一遍这里。
    */
   function lockAdminButtons() {
-    var list = [rescanBtn, selectModeBtn, document.getElementById('empty-rescan')];
-    list.forEach(function (btn) {
+    var ids = [
+      'rescan', 'select-mode', 'empty-rescan',
+      'rail-series-new', 'rail-series-reset',
+      'batch-all', 'batch-hide', 'batch-unhide', 'batch-series', 'batch-move',
+      'book-sheet-rescan', 'book-sheet-hide', 'book-sheet-shelf-btn',
+      'shelf-new-btn', 'series-new-btn'
+    ];
+    ids.forEach(function (id) {
+      var btn = document.getElementById(id);
       if (!btn) return;
       btn.disabled = true;
-      btn.title = '先在地址栏打开 /settings 并验证管理员密码';
+      btn.title = WRITE_HINT;
+    });
+    // 丛书行的改名/删除是 span role=button，disabled 对它们没用。
+    document.documentElement.classList.add('is-locked');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rename-series], [data-del-series]'), function (el) {
+      el.setAttribute('aria-disabled', 'true');
+      el.setAttribute('tabindex', '-1');
+      el.title = WRITE_HINT;
+    });
+    // 拖动排序也是写操作（保存到 series.json），访客不该能拖。
+    Array.prototype.forEach.call(document.querySelectorAll('[data-series]'), function (el) {
+      el.setAttribute('draggable', 'false');
+    });
+  }
+
+  // 管理员确认后把所有控件放回去。跟 lock 用同一份清单，不会漏。
+  function unlockAdminButtons() {
+    var ids = [
+      'rescan', 'select-mode', 'empty-rescan',
+      'rail-series-new', 'rail-series-reset',
+      'batch-all', 'batch-hide', 'batch-unhide', 'batch-series', 'batch-move',
+      'book-sheet-rescan', 'book-sheet-hide', 'book-sheet-shelf-btn',
+      'shelf-new-btn', 'series-new-btn'
+    ];
+    ids.forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (btn) btn.disabled = false;
+    });
+    document.documentElement.classList.remove('is-locked');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rename-series], [data-del-series]'), function (el) {
+      el.removeAttribute('aria-disabled');
+      if (el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+      el.removeAttribute('title');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-series]'), function (el) {
+      el.setAttribute('draggable', 'true');
     });
   }
 
@@ -1937,7 +2031,9 @@
         return;
       }
       if (!status.admin) { lockAdminButtons(); return; }
+      mayWrite = true;
       document.documentElement.classList.add('is-admin');
+      unlockAdminButtons();
     })
     .catch(function () {
       // 拿不到状态就按游客处理：宁少一个按钮，不给一个点了会报错的按钮。
