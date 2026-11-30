@@ -811,6 +811,14 @@ app.get('/api/books', (req, res) => {
     // 只有按「猜你想看」排时才回传理由，别给别的排序平白加几十 KB。
     books: books.map(b => {
       const row = decorate(b, index);
+      // 归属标记：只看「手动归的组」。自动丛书是按书名算出来的，一本书几乎
+      // 必然落进某个自动组，标了等于没标。同一张卡的好几份，任意一份在手动
+      // 组里就算这本书有归属（组里记的是某一份的 id，会随阅读进度换主条目）。
+      if (!row.collections || !row.collections.length) row.grouped = false;
+      else {
+        const mine = new Set((b.variants || [b]).map(v => v.id));
+        row.grouped = shelvesState.collections.some(s => s.bookIds.some(id => mine.has(id)));
+      }
       if (ranked) {
         const hit = ranked.get(b.id);
         row.taste = hit ? { score: Math.round(hit.score * 10) / 10, why: hit.why } : null;

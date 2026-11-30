@@ -878,7 +878,8 @@ button.shelf-picker-row:hover { color: var(--amber); }
 /* 收起只是「藏书」那条线上的事：点开丛书时它们照样列出来，给个文字角标
    说明状态就够了。封面不压暗——书只是换了个分类，图像本身没任何问题，
    压半透明既难看，在「隐藏」那一格里更是毫无意义（那里的书全都是收起的）。 */
-.putaway-tag {
+.putaway-tag,
+.grouped-tag {
   position: absolute;
   left: 8px;
   bottom: 8px;
@@ -889,7 +890,15 @@ button.shelf-picker-row:hover { color: var(--amber); }
   font-size: 11px;
   letter-spacing: 0.5px;
 }
-.shelf.list .putaway-tag { display: none; }
+/* 已归组的角标跟「已收起」分开：一个淡淡的琥珀边框，一眼分得开是哪种状态。
+   两枚角标同时出现（书被收起且已归组）时，归组那枚往上挪一层，不叠在一起。 */
+.grouped-tag {
+  background: rgba(233, 162, 59, 0.92);
+  color: var(--night-900);
+}
+.book.is-put-away .grouped-tag { bottom: 32px; }
+.shelf.list .putaway-tag,
+.shelf.list .grouped-tag { display: none; }
 .book-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;

@@ -1449,21 +1449,43 @@
   // 同一张合并卡上有好几份（EPUB + 两个 PDF 之类）时，顶栏排一排随时换。
   // 当前份点亮；点别的份先记进 localStorage（键挂在这张卡的第一份上，
   // 组员固定所以键也固定），下次从书架点这张卡就直接开上次那份。
+  //
+  // 默认份跟书架按设备分流，不能只认服务端排第一的：宽屏优先 PDF、窄屏 EPUB。
+  // 逻辑跟 library.js 的 defaultVariant() 一模一样，改一处就要改另一处。
+  function defaultVariant(list) {
+    var narrow = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
+    if (!narrow) {
+      var pdf = list.find(function (v) { return String(v.format).toLowerCase() === 'pdf'; });
+      if (pdf) return pdf;
+      var txt = list.find(function (v) { return String(v.format).toLowerCase() === 'txt'; });
+      if (txt) return txt;
+    }
+    return list[0];
+  }
+
   function renderFmtSwitch(book) {
     var bar = document.getElementById('fmt-switch');
     if (!bar) return;
     var list = (book.siblings && book.siblings.length > 1) ? book.siblings : null;
     if (!list) return;
     var head = list.find(function (s) { return s.primary; }) || list[0];
+    var fallback = defaultVariant(list);
+    // 手动挑过的那份才算「默认」——跟书架 openTarget() 同一个键、同一个判断。
+    try {
+      var picked = localStorage.getItem('nl-open:' + head.id);
+      var hit = picked && list.find(function (s) { return s.id === picked; });
+      if (hit) fallback = hit;
+    } catch (e) { /* 无痕模式读不到就用设备默认 */ }
     var sizeText = function (n) {
       if (!n) return '';
       return n >= 1048576 ? (n / 1048576).toFixed(0) + ' MB' : (n / 1024).toFixed(0) + ' KB';
     };
     bar.innerHTML = list.map(function (s) {
       var label = String(s.format || '').toUpperCase() + (s.nth ? '(' + s.nth + ')' : '');
-      var cls = 'fmt-item' + (s.id === id ? ' is-current' : '') + (s.primary ? ' is-primary' : '');
+      var isDefault = s.id === fallback.id;
+      var cls = 'fmt-item' + (s.id === id ? ' is-current' : '') + (isDefault ? ' is-primary' : '');
       return '<button type="button" class="' + cls + '" data-id="' + encodeURIComponent(s.id) +
-        '" title="' + esc(label + '，' + sizeText(s.size) + (s.primary ? '（默认）' : '')) + '">' +
+        '" title="' + esc(label + '，' + sizeText(s.size) + (isDefault ? '（默认）' : '')) + '">' +
         esc(label) + '</button>';
     }).join('');
     bar.hidden = false;

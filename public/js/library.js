@@ -134,16 +134,32 @@
     }).join('') + '</span>';
   }
 
+  // 没手动挑过时默认开哪份，按设备分：窄屏（手机）开 EPUB——重排版、字号
+  // 可调，小屏看着舒服；宽屏（电脑）开 PDF——第一页出得快、扫描插图清楚。
+  // 宽屏没有 PDF 就退到 TXT，再没有就回服务端排的第一份（EPUB>AZW3>MOBI>PDF）。
+  // 720px 是 CSS 里手机断点的同一条线，缩放窗口时跟着变，不用刷新。
+  // reader.js 里有一份一模一样的，两处必须同步。
+  function defaultVariant(list) {
+    var narrow = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
+    if (!narrow) {
+      var pdf = list.find(function (v) { return String(v.format).toLowerCase() === 'pdf'; });
+      if (pdf) return pdf;
+      var txt = list.find(function (v) { return String(v.format).toLowerCase() === 'txt'; });
+      if (txt) return txt;
+    }
+    return list[0];
+  }
+
   // 点一张合并卡时打开哪份：上次在阅读页用切换条换过格式，那里会把选择记进
-  // localStorage（键挂在这张卡的第一份上）。有记录且那份还在卡上就开它，
-  // 否则开默认的第一份——「好读的在前」仍是兜底。
+  // localStorage（键挂在这张卡的第一份上）。手动选过的最高优先——设备分流
+  // 只管「没挑过时的默认值」，不能把人已经选好的又改回去。
   function openTarget(book) {
     var list = (book.variants && book.variants.length) ? book.variants : null;
     if (!list || list.length < 2) return book.id;
     var stored = null;
     try { stored = localStorage.getItem('nl-open:' + list[0].id); } catch (e) { /* 无痕模式等 */ }
     if (stored && list.some(function (v) { return v.id === stored; })) return stored;
-    return list[0].id;
+    return defaultVariant(list).id;
   }
 
   function card(book) {
@@ -161,6 +177,10 @@
       '<img src="' + coverUrl(book) + '" alt="" loading="lazy" draggable="false">' +
       formatTags(book) +
       (book.hidden ? '<span class="putaway-tag">已收起</span>' : '') +
+      // 只在「全部」那一格标归属：进丛书目录后整屏都是那组的书，标了是废话。
+      // 三字角标，跟「已收起」同一个位置、同一套样式，不会挤占封面。
+      (!state.shelf && !state.hidden && book.grouped
+        ? '<span class="grouped-tag">已归组</span>' : '') +
       '<span class="cover-more" role="button" tabindex="0" data-id="' + esc(book.id) +
       '" aria-label="查看《' + esc(book.title) + '》的详情与单独扫描">⋯</span></span>';
     var title = '<span class="book-title">' + esc(book.title || '未命名') + '</span>';
