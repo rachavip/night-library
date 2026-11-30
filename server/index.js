@@ -978,6 +978,11 @@ app.get('/api/book/:id/read', serveRead);
 app.get('/api/book/:id/read.epub', serveRead);
 
 app.get('/api/book/:id/file', (req, res) => {
+  // 外网禁止下载原文件：经隧道进来的访客（不分是谁）一律拦下，
+  // 只保留在线阅读。NAS 上行带宽有限，整本书被拖走是最伤的流量。
+  if (!req.isLocal) {
+    return res.status(403).json({ error: '外网访客不允许下载书籍文件，请在网页里在线阅读' });
+  }
   const book = findBook(req.params.id);
   if (!book) return res.status(404).end();
   const file = bookFile(book);
@@ -1009,6 +1014,11 @@ app.get('/api/transform/progress', (req, res) => {
 });
 
 app.get('/api/book/:id/transform/:target', async (req, res) => {
+  // 转出来的文件是 res.download 直接塞给浏览器的——本质上也是下载整本书，
+  // 外网一律拦下，跟 /file 口子同一规矩。
+  if (!req.isLocal) {
+    return res.status(403).json({ error: '外网访客不允许下载书籍文件，请在网页里在线阅读' });
+  }
   const book = findBook(req.params.id);
   if (!book) return res.status(404).json({ error: '没有找到这本书' });
   const result = await transformer.transform(book, cfg, req.params.target, function (pct, stage) {

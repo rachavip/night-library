@@ -1769,3 +1769,10 @@ body.settings-page .drawer-foot {
   .settings-tag { display: none; }
   .settings-note { display: none; }
 }
+
+/* ---------- 顶栏昼夜快切：深色主题显示太阳（点我去白天），纸笺显示月亮 ---------- */
+#day-night { display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; }
+#day-night .ic-sun { display: none; }
+#day-night .ic-moon { display: inline; }
+:root[data-app-theme="paper"] #day-night .ic-sun { display: inline; }
+:root[data-app-theme="paper"] #day-night .ic-moon { display: none; }

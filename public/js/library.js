@@ -2059,3 +2059,30 @@
       // 拿不到状态就按游客处理：宁少一个按钮，不给一个点了会报错的按钮。
     });
 })();
+
+/* ---------- 顶栏昼夜快切：深色主题（夜读/墨影/青屿）↔ 纸笺，一键切换并保存 ----------
+ * 深色系四选一的时候记住当时用的那套，从纸笺回来还给用户同一套，不是死回夜读。
+ * 只提交 theme 一个字段：服务端 /api/settings 是合并式保存，其余设置不受影响。 */
+(function () {
+  var btn = document.getElementById('day-night');
+  if (!btn) return;
+  var root = document.documentElement;
+  var metaColors = { night: '#0B121C', paper: '#EFE9DC', ink: '#07090B', tide: '#071A1B' };
+  var lastDark = 'night';
+  btn.addEventListener('click', function () {
+    var cur = root.getAttribute('data-app-theme') || 'night';
+    var next;
+    if (cur === 'paper') { next = lastDark; }
+    else { lastDark = cur; next = 'paper'; }
+    root.setAttribute('data-app-theme', next);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && metaColors[next]) meta.setAttribute('content', metaColors[next]);
+    btn.title = next === 'paper' ? '切回深色主题' : '切换到白天（纸笺）';
+    fetch('/api/settings', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme: next })
+    }).catch(function () { /* 游客存不了就只当次生效，刷新回默认，不打扰 */ });
+  });
+})();
