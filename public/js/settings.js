@@ -333,6 +333,20 @@
       loginLabel.appendChild(loginInput);
       row.appendChild(loginLabel);
 
+      // AnyListen 设了 LOGIN_PWD 时填同样的密码：服务端拿它自动登录，
+      // 外网打开音乐面板直接是登录好的播放器，不用先开网页输密码。
+      var passLabel = document.createElement('label');
+      passLabel.className = 'field';
+      passLabel.appendChild(document.createTextNode('访问密码（可选）'));
+      var passInput = document.createElement('input');
+      passInput.type = 'password';
+      passInput.className = 'music-service-pass';
+      passInput.value = svc.password || '';
+      passInput.placeholder = '服务设了密码就填，没设留空';
+      passInput.autocomplete = 'off';
+      passLabel.appendChild(passInput);
+      row.appendChild(passLabel);
+
       box.appendChild(row);
     });
   }
@@ -790,7 +804,8 @@
             id: row.dataset.id,
             name: row.querySelector('.music-service-name').textContent,
             url: row.querySelector('.music-service-url').value.trim(),
-            loginUrl: row.querySelector('.music-service-login').value.trim()
+            loginUrl: row.querySelector('.music-service-login').value.trim(),
+            password: row.querySelector('.music-service-pass').value
           };
         }),
         user: el('music-user').value.trim(),
@@ -1144,7 +1159,7 @@
       background: { enabled: false, data: '', dim: 0.55, blur: 0 },
       music: { mode: 'embed', enabled: false, url: 'http://192.168.0.111:9500', user: '', password: '', volume: 0.8,
         activeId: 'anylisten',
-        services: [{ id: 'anylisten', name: 'AnyListen', url: 'http://192.168.0.111:9500', loginUrl: '' }] } });
+        services: [{ id: 'anylisten', name: 'AnyListen', url: 'http://192.168.0.111:9500', loginUrl: '', password: '' }] } });
   });
 
   window.nightSettings = { applyAll: applyAll, current: function () { return settings; } };

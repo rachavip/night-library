@@ -576,6 +576,34 @@ app.get('/api/music/status', async (req, res) => {
   }
 });
 
+// AnyListen auto-login for the embedded player. The frontend seeds the token
+// into localStorage (same origin as the proxied iframe) so the player page
+// comes up already logged in - no manual password typing, even via the public
+// domain. Tokens are long-lived JWTs, so one handshake per url+password.
+let anyListenTokenCache = { key: '', data: null };
+app.get('/api/music/token', async (req, res) => {
+  if (settings.music.mode !== 'embed') return res.json({ ok: false, error: '当前音乐模式不是网页播放器' });
+  const active = (settings.music.services || []).find(s => s.id === settings.music.activeId);
+  const url = (active && active.url) || settings.music.url;
+  if (!url) return res.json({ ok: false, error: '还没有填写音乐服务地址' });
+  const password = (active && active.password) || '';
+  const key = url + '|' + password;
+  if (anyListenTokenCache.key === key && anyListenTokenCache.data) {
+    return res.json({ ok: true, ...anyListenTokenCache.data, cached: true });
+  }
+  try {
+    const data = await music.anyListenAuth(url, password);
+    if (data.token) {
+      anyListenTokenCache = { key, data };
+    }
+    res.json({ ok: true, ...data });
+  } catch (e) {
+    // 握手失败时清掉旧缓存，免得前端拿到失效 token。
+    if (anyListenTokenCache.key === key) anyListenTokenCache = { key: '', data: null };
+    res.json({ ok: false, error: e.message });
+  }
+});
+
 // Switch the active web player without going through the whole settings form.
 app.post('/api/music/active', async (req, res) => {
   const id = String((req.body || {}).id || '').trim();

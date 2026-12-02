@@ -205,6 +205,31 @@
     serviceSelect.hidden = mode !== 'embed' || services.length < 2;
   }
 
+  // The proxied iframe shares this page's origin, so its localStorage IS the
+  // page's localStorage. AnyListen's player looks up its credential at
+  // IPC_CLIENT_KEY_<serverId> on boot; seeding a server-obtained token there
+  // makes the player mount already logged in - no manual password step, even
+  // when the shelf is served from the public domain.
+  function seedLogin() {
+    return fetch('/api/music/token', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok || !d.token || !d.serverId) return;
+        var key = 'IPC_CLIENT_KEY_' + d.serverId;
+        var existing = null;
+        try { existing = localStorage.getItem(key); } catch (e) { return; }
+        if (existing) {
+          try {
+            var cred = JSON.parse(existing);
+            // Same token already stored - the player will auto-login by itself.
+            if (cred && cred.token === d.token) return;
+          } catch (e) { /* bad JSON: fall through and reseed */ }
+        }
+        localStorage.setItem(key, JSON.stringify({ serverId: d.serverId, serverName: d.serverName || '', token: d.token }));
+      })
+      .catch(function () { /* 自动登录是锦上添花，失败就走原来的手动登录提示 */ });
+  }
+
   // Probe first, then mount the iframe. A failed probe never leaves a blank frame.
   function probeAndLoad(attempt) {
     var token = ++loadToken;
@@ -220,7 +245,11 @@
         if (!data.configured) throw new Error('还没有配置音乐服务地址');
         if (!data.ok) throw new Error(data.error || '连接失败');
         probeInfo = data;
-        mountFrame(token, attempt);
+        // 先把自动登录的凭证种好，再挂 iframe，页面首帧就是登录态。
+        seedLogin().then(function () {
+          if (token !== loadToken) return;
+          mountFrame(token, attempt);
+        });
       })
       .catch(function (e) {
         if (token !== loadToken) return;

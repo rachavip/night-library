@@ -888,13 +888,16 @@ button.shelf-picker-row:hover { color: var(--amber); }
   background: var(--dim);
   border-radius: 2px;
   font-size: 11px;
-  letter-spacing: 0.5px;
+  /* 角标自带实底，不需要光晕；书架列的可读性阴影（--text-halo）会
+     连带染到这 11px 的小字上，crisp 档的黑描边直接把它糊住——豁免掉。 */
+  text-shadow: none;
 }
-/* 已归组的角标跟「已收起」分开：一个淡淡的琥珀边框，一眼分得开是哪种状态。
-   两枚角标同时出现（书被收起且已归组）时，归组那枚往上挪一层，不叠在一起。 */
+/* 已归组的角标跟「已收起」分开：琥珀底一眼分得开是哪种状态。
+   字体、字距一律不碰——任何额外处理都会让这 11px 的三个字发糊，
+   全部走继承的自然渲染（2026-12-02 用户实测反馈）。 */
 .grouped-tag {
-  font-family: var(--sans);
-  letter-spacing: 0;
+  font-family: inherit;
+  letter-spacing: normal;
   background: rgba(233, 162, 59, 0.92);
   color: var(--night-900);
 }

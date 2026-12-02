@@ -151,4 +151,62 @@ async function probe(rawUrl) {
   }
 }
 
-module.exports = { ping, probe, randomSongs, streamUrl, coverUrl, normalizeBase };
+/* ---------- AnyListen auto-login ----------
+ *
+ * AnyListen（web server 版）在设了 LOGIN_PWD 后，网页播放器要先用密码握手
+ * 才能连上它的 IPC 通道。协议（从它前端 view-main.ipc 模块逆向，实测通过）：
+ *   1. GET  /api/ipc/id  -> "OjppZDo6-<serverId>"，拿到服务实例 id
+ *   2. POST /api/ipc/ah  请求头 m = sha256hex(密码+盐)、s = 盐
+ *      -> 200，响应体 "Hello~::^-^::~v1~\n<服务名>"，响应头 token = JWT
+ *   3. 之后所有 IPC 请求（含 /api/ipc/socket?m=<token>）都带这个 token
+ *
+ * 播放器前端把凭证存在 localStorage 的 IPC_CLIENT_KEY_<serverId> 里。
+ * /music-proxy 让 iframe 和夜读同源，所以服务端握手拿到的 token 只要写进
+ * 这份 localStorage，播放器页面一加载就带着登录态，免手动输密码。
+ */
+
+const ANYLISTEN_ID_PREFIX = 'OjppZDo6-';
+const ANYLISTEN_HELLO = 'Hello~::^-^::~v1~';
+
+function fetchWithTimeout(url, options, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+async function anyListenAuth(rawUrl, password) {
+  const base = normalizeBase(rawUrl);
+  const idRes = await fetchWithTimeout(base + '/api/ipc/id', {}, 8000);
+  const idText = (await idRes.text()).trim();
+  if (idRes.status !== 200 || !idText.startsWith(ANYLISTEN_ID_PREFIX)) {
+    throw new Error('这不是 AnyListen 服务（或版本过旧），无法自动登录');
+  }
+  const serverId = idText.slice(ANYLISTEN_ID_PREFIX.length);
+
+  const readHello = bodyText => {
+    const name = bodyText ? String(bodyText).split('\n')[1] : '';
+    return { serverName: decodeURIComponent(name || '').slice(0, 80) };
+  };
+
+  // 没填密码：先探测服务是否本来就不需要登录（裸握手能过就拿 token）。
+  if (!password) {
+    const bare = await fetchWithTimeout(base + '/api/ipc/ah', { method: 'POST' }, 8000);
+    const body = await bare.text();
+    if (bare.status === 200 && body.startsWith(ANYLISTEN_HELLO)) {
+      return { serverId, requiresPassword: false, token: bare.headers.get('token') || '', ...readHello(body) };
+    }
+    return { serverId, requiresPassword: true, token: '', serverName: '' };
+  }
+
+  const salt = crypto.randomBytes(8).toString('hex');
+  const m = crypto.createHash('sha256').update(String(password) + salt).digest('hex');
+  const res = await fetchWithTimeout(base + '/api/ipc/ah', { method: 'POST', headers: { m, s: salt } }, 8000);
+  const body = await res.text();
+  const token = res.headers.get('token') || '';
+  if (res.status !== 200 || !body.startsWith(ANYLISTEN_HELLO) || !token) {
+    throw new Error('AnyListen 自动登录失败：访问密码和部署时设的 LOGIN_PWD 一致吗？');
+  }
+  return { serverId, requiresPassword: true, token, ...readHello(body) };
+}
+
+module.exports = { ping, probe, randomSongs, streamUrl, coverUrl, normalizeBase, anyListenAuth };

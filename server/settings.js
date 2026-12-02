@@ -10,11 +10,11 @@ const path = require('path');
 // Web players the drawer knows how to embed. Only services with a URL show up
 // in the switcher, so an empty preset never becomes a dead menu item.
 const MUSIC_SERVICES = [
-  { id: 'anylisten', name: 'AnyListen', url: 'http://192.168.0.111:9500', loginUrl: '' },
-  { id: 'music-dl', name: 'music-dl', url: '', loginUrl: '' },
-  { id: 'songloft', name: 'Songloft', url: '', loginUrl: '' },
-  { id: 'melodyhub', name: 'MelodyHub', url: '', loginUrl: '' },
-  { id: 'solara', name: 'Solara 光域', url: '', loginUrl: '' }
+  { id: 'anylisten', name: 'AnyListen', url: 'http://192.168.0.111:9500', loginUrl: '', password: '' },
+  { id: 'music-dl', name: 'music-dl', url: '', loginUrl: '', password: '' },
+  { id: 'songloft', name: 'Songloft', url: '', loginUrl: '', password: '' },
+  { id: 'melodyhub', name: 'MelodyHub', url: '', loginUrl: '', password: '' },
+  { id: 'solara', name: 'Solara 光域', url: '', loginUrl: '', password: '' }
 ];
 
 const DEFAULTS = {
@@ -167,7 +167,10 @@ function cleanServices(value, fallback) {
       id: id,
       name: cleanString(item.name, 40, id),
       url: cleanString(item.url, 300, ''),
-      loginUrl: cleanString(item.loginUrl, 300, '')
+      loginUrl: cleanString(item.loginUrl, 300, ''),
+      // 网页播放器自己的访问密码（如 AnyListen 部署时的 LOGIN_PWD）。只在
+      // 服务端自动登录时用，绝不回传明文给浏览器（forBrowser 会脱敏）。
+      password: String(item.password == null ? '' : item.password).slice(0, 200)
     });
   }
   return out;
@@ -297,6 +300,14 @@ function merge(current, input) {
   if (Object.prototype.hasOwnProperty.call(music, 'url')) out.music.url = cleanString(music.url, 300, '');
   const services = cleanServices(music.services, null);
   if (services !== null) {
+    // 浏览器端看到的是脱敏后的 "********"——原样传回来时保留真实密码。
+    const prev = Array.isArray(current.music && current.music.services) ? current.music.services : [];
+    for (const svc of services) {
+      if (svc.password === '********') {
+        const old = prev.find(p => p && p.id === svc.id);
+        svc.password = old ? String(old.password || '') : '';
+      }
+    }
     out.music.services = services;
     out.music.activeId = cleanActiveId(music.activeId, services);
     const active = services.find(s => s.id === out.music.activeId);
@@ -314,6 +325,13 @@ function forBrowser(settings) {
   const out = clone(settings);
   if (out.music.password) out.music.password = '********';
   if (out.guestbookToken) out.guestbookToken = '********';
+  // 网页播放器的访问密码只在服务端自动登录时用，浏览器永远只看到掩码。
+  if (Array.isArray(out.music.services)) {
+    out.music.services = out.music.services.map(function (s) {
+      if (s && s.password) s.password = '********';
+      return s;
+    });
+  }
   return out;
 }
 
