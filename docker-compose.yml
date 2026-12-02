@@ -1,7 +1,8 @@
 # 路径、IP、端口都是示例，按自己的 NAS 换成实际值；逐项说明见 README「compose 文件说明」。
 services:
   night-library:
-    image: ghcr.nju.edu.cn/rachavip/night-library:latest
+    image: ghcr.io/rachavip/night-library:latest              #Github官方镜像
+    # image: ghcr.nju.edu.cn/rachavip/night-library:latest    # 南大镜像        与前面的镜像谁的慢切换一下到另1个
     container_name: night-library
     restart: unless-stopped
     ports:
