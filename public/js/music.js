@@ -229,7 +229,7 @@
           return;
         }
         setBlockingState('error', '连不上音乐服务',
-          e.message + '。检查服务是否已启动，或到设置里确认地址。', [
+          e.message + '。确认 AnyListen 已在 NAS 上用 Docker 部署并启动，再到 设置 → 音乐 核对地址。', [
             { label: '重试', primary: true, onClick: function () { loadCurrent(); } },
             { label: '打开设置', onClick: openSettings }
           ]);
@@ -279,9 +279,10 @@
     var svc = activeService();
     var url = normalizeUrl((svc && svc.url) || musicUrl);
     if (!url) {
-      setBlockingState('error', '还没有填写地址', '到设置 → 音乐里填一个服务地址，回来点 ♫ 即可。', [
-        { label: '打开设置', primary: true, onClick: openSettings }
-      ]);
+      setBlockingState('error', '音乐需要 AnyListen 服务',
+        '音乐播放靠一台额外的服务器提供。请在 NAS 上用 Docker 部署 AnyListen，再到 设置 → 音乐 填入它的地址（例如 http://192.168.0.111:8210），回来点 ♫ 即可。', [
+          { label: '打开设置', primary: true, onClick: openSettings }
+        ]);
       return;
     }
     currentUrl = url;
@@ -356,18 +357,18 @@
         ok = clickPlayerLabel(['下一曲']);
       }
       if (!ok) {
-        // A fresh browser has no login cookie for the player: the iframe shows
-        // a password box, not a transport bar. Say what to do instead of
-        // silently opening a panel that looks broken.
+        // Couldn't reach the player's controls (not logged in, no song picked,
+        // or the iframe turned opaque behind an HTTPS reverse proxy so its DOM
+        // is unreadable). Always surface the panel: the user can then see the
+        // actual state - login box, player, or an error - instead of a button
+        // click that appears to do nothing.
+        if (!open) openPanel();
         var doc = playerFrameDoc();
         var needsLogin = doc && (doc.querySelector('input[type="password"]') ||
           /登录|login|password/i.test((doc.body ? doc.body.innerText : '').slice(0, 300)));
-        if (needsLogin) {
-          // The player is hidden behind the panel; show it so the login box is
-          // actually reachable, then explain what to do.
-          if (!open) openPanel();
-          toastFn('请先在音乐面板里登录 AnyListen，再选一首歌收藏或播放，之后顶栏按钮就能直接控制了');
-        }
+        toastFn(needsLogin
+          ? '请先在音乐面板里登录 AnyListen，再选一首歌收藏或播放，之后顶栏按钮就能直接控制了'
+          : '播放器已显示在面板里；首次使用先登录并选一首歌，之后顶栏按钮就能直接控制了');
         try { frame.focus(); } catch (e) { /* ignore */ }
       } else {
         watchPlayerState();

@@ -19,7 +19,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const KUP_DIR = path.join(ROOT, 'vendor', 'kindleunpack');
+const KUP_DIR = path.resolve(process.env.KUP_DIR || path.join(ROOT, 'vendor', 'kindleunpack'));
 const KUP_ENTRY = path.join(KUP_DIR, 'lib', 'kindleunpack.py');
 
 function pythonBin() {
