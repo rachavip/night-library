@@ -362,7 +362,10 @@
     var needsLoad = !frame.getAttribute('src');
     if (needsLoad) {
       var url = normalizeUrl((activeService() && activeService().url) || musicUrl);
-      if (url) frame.setAttribute('src', proxiedUrl(url));
+      if (url) {
+        // 这里同样要先种凭证再挂 iframe，播放器首帧才是登录态。
+        seedLogin().then(function () { frame.setAttribute('src', proxiedUrl(url)); });
+      }
     }
     setTimeout(function () {
       var ok = false;
@@ -402,7 +405,7 @@
       } else {
         watchPlayerState();
       }
-    }, needsLoad ? 1600 : 120);
+    }, needsLoad ? 2400 : 120);
   }
 
   function focusPlayer() {
@@ -564,7 +567,15 @@
         // Preload the player in the background so the first click on the
         // transport bar plays music instead of opening a loading panel.
         var startUrl = normalizeUrl(musicUrl);
-        if (startUrl && !open) frame.setAttribute('src', proxiedUrl(startUrl));
+        if (startUrl && !open) {
+          // 预加载也必须先种自动登录凭证：直接挂 src 得到的是未登录播放器，
+          // 点 ♫ 只会看到登录框。先摘掉 src 再异步重挂——刚改过密码时
+          // 属性有变化，iframe 才会真正重新加载。
+          frame.removeAttribute('src');
+          seedLogin().then(function () {
+            if (!open) frame.setAttribute('src', proxiedUrl(startUrl));
+          });
+        }
         // A settings save may have changed the address - reload on next open.
         if (open) loadCurrent();
       } else {
