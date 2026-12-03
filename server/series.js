@@ -53,7 +53,7 @@ const STOP = new Set([
   '化学', '英语', '语文', '政治', '社会', '文化', '艺术', '音乐', '美术',
   '旅游', '美食', '菜谱', '健康', '养生', '教育', '儿童', '少年', '青春',
   '系列', '丛书', '读本', '我们', '你们', '他们', '什么', '怎样', '如何',
-  '一个', '关于', '其实', '就是', '可以', '以及', '或者', '因为', '所以',
+  '作品', '视频', '人生', '一个', '关于', '其实', '就是', '可以', '以及', '或者', '因为', '所以',
   '作者', '主编', '编著', '译者', '校注', '选编', '整理', '著者',
   '典藏版', '珍藏版', '修订版', '增订版', '插图版', '彩图版', '图文版',
   '全译本', '精装版', '平装版', '大字版', '完整版', '最新版', '全新版',
@@ -202,6 +202,11 @@ function candidatesOf(text) {
  *   时想要更长的长尾，就传一个更大的上限。
  * @returns {Array<{keyword:string, count:number, bookIds:string[]}>}
  */
+// 每个词组开头结尾的虚词不算组名的一部分：「里的」修完剩「里」（不足两字，
+// 淘汰），「碧血丹心录之」修完变「碧血丹心录」——组名该是实词，不是「的」
+// 「之」这类黏在书名句子里凑巧重合的碎片（2026-12-03 用户书库实测抓现行）。
+const EDGE_NOISE = /^[之的了]+|[之的了]+$/g;
+
 function detect(books, opts) {
   const list = Array.isArray(books) ? books : [];
   const maxGroups = opts && Number(opts.maxGroups) > 0 ? Number(opts.maxGroups) : MAX_GROUPS;
@@ -211,7 +216,11 @@ function detect(books, opts) {
   const texts = list.map(book => norm(book.title));
   texts.forEach(text => {
     if (!text) return;
-    candidatesOf(text).forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+    candidatesOf(text).forEach(raw => {
+      const key = raw.replace(EDGE_NOISE, '');
+      if (key.length < MIN_LEN) return;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
   });
 
   let cands = [];
