@@ -338,8 +338,9 @@ main { max-width: 1560px; margin: 0 auto; padding: 44px 40px 96px; }
 .rail-series-row.is-dragging { opacity: 0.4; }
 .rail-series-row.drop-before { box-shadow: inset 0 2px 0 var(--amber); }
 .rail-series-row.drop-after { box-shadow: inset 0 -2px 0 var(--amber); }
-/* 自动识别出来的丛书可能有一二十个，太长就自己滚，别把「藏书」顶出屏幕 */
-#rail-series { max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+/* 自动识别出来的丛书可能上百个：滑块窗口默认约 10 行高（每行 ~35px），
+   剩下的往下滚，别把「藏书」顶出屏幕 */
+#rail-series { max-height: 350px; overflow-y: auto; overscroll-behavior: contain; }
 .rail-restore {
   margin-top: 6px;
   padding: 3px 9px;

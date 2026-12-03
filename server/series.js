@@ -26,8 +26,11 @@ const MIN_HITS = 5;
 const MIN_HITS_SHORT = 6;
 const MIN_LEN = 2;
 const MAX_LEN = 14;
-// Don't flood the rail: the 30 busiest groups are plenty.
-const MAX_GROUPS = 30;
+// 不设组数上限（2026-12-03 用户定口径）：左栏滑块窗口默认约 10 行高、往下滚，
+// 满足「命中 ≥5 本」门槛的组就该全在里面——设上限只会把 8 本、9 本的真系列
+// 悄悄挤掉（他的书库前 30 名都 ≥10 本，8 本的「小厨师美食系列」差点进不了组）。
+// 候选本来就过三道筛（出现次数、停用词、冗余词），留到最后的都是真组。
+const MAX_GROUPS = Infinity;
 // A longer phrase that covers this share of a shorter phrase's books makes the
 // shorter one redundant. 0.7 keeps 「西游记」(12) alive next to 「西游记续集」(5).
 const COVER_RATIO = 0.7;
