@@ -736,8 +736,39 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-app.get('/api/books', (req, res) => {
-  const { sort = 'guess', order = 'desc', q = '', format = '', status = '', collection = '',
+// 搜索没有子串命中时，给「书名沾边」的候选：按查询词的单字与书名的重合度打分。
+// 搜「宋词」找不到《宋词选》，但《全宋诗》沾了个「宋」字——摆出来比一片空白强。
+// 中文一字之缘就算沾边；英文单字母太容易乱配（搜「cat」满屏都是带 a 的），至少要 2 个。
+app.get('/api/books/related', (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if (!q) return res.json({ books: [] });
+  const chars = Array.from(new Set(Array.from(q)));
+  const minScore = /[\u4e00-\u9fff]/.test(q) ? 1 : 2;
+  // 候选池不限隐藏：收起来的书也参与「沾边」推荐，卡片上的「已收起」角标会说明身份。
+  const pool = currentIndex.books;
+  const scored = [];
+  for (const b of pool) {
+    const title = String(b.title || '').toLowerCase();
+    const author = String(b.author || '').toLowerCase();
+    let score = 0;
+    // 单字模糊：书名或作者名沾到查询词里的字就算分（书名权重高些，命中一个字记 1 分，
+    // 作者命中记半分）。搜「宋词」能捞出《全宋诗》，搜作者名也能捞到他的书。
+    for (const ch of chars) {
+      if (title.includes(ch)) score += 1;
+      else if (author && author.includes(ch)) score += 0.5;
+    }
+    if (score < minScore) continue;
+    if ((author + ' ' + String(b.path || '')).toLowerCase().includes(q)) score += 0.5;
+    scored.push({ b, score });
+  }
+  scored.sort((x, y) => y.score - x.score || String(x.b.title).localeCompare(String(y.b.title), 'zh'));
+  // 和主列表一样走 decorate：隐藏书带 hidden 标记（卡片出「已收起」角标）、
+  // 阅读进度等字段齐全，前端不用为相关推荐另写一套卡片逻辑。
+  const relIndex = shelfIndex();
+  res.json({ books: library.groupSameCover(scored.map(s => s.b)).slice(0, 12).map(b => decorate(b, relIndex)) });
+});
+
+app.get('/api/books', (req, res) => {  const { sort = 'guess', order = 'desc', q = '', format = '', status = '', collection = '',
     hidden = '', limit = '' } = req.query;
   let books = currentIndex.books;
   // 隐藏只管「藏书」这一条线，管不到丛书：点开一个丛书看到的就是这一组的全部书，
@@ -747,7 +778,12 @@ app.get('/api/books', (req, res) => {
   // `hidden=only` is the "hidden" tab, `hidden=all` is the honest total.
   if (!inShelf) {
     if (hidden === 'only') books = books.filter(b => hiddenStore.has(hiddenState, b.id));
-    else if (hidden !== 'all') books = books.filter(b => !hiddenStore.has(hiddenState, b.id));
+    else if (hidden !== 'all') {
+      // 搜索要照进全库：书名沾边的书哪怕收在「隐藏」栏里也给搜出来——
+      // 卡片自带的「已收起」角标（decorate 的 hidden 标记）会说明它的身份。
+      // 非搜索场景维持原样：书架默认不掺收起的书。
+      if (!q) books = books.filter(b => !hiddenStore.has(hiddenState, b.id));
+    }
   }
   if (format) books = books.filter(b => b.format === format);
   if (collection) {
@@ -770,9 +806,21 @@ app.get('/api/books', (req, res) => {
   if (status) books = books.filter(b => bookStatus(b) === status);
   if (q) {
     const needle = String(q).toLowerCase();
+    // 关键字搜索只认书名/作者：路径是文件存放位置（唐诗宋词元杂剧/ 这类文件夹名），
+    // 拿它凑命中会把一堆标题毫不相干的书塞进结果（2026-12-03 用户定口径）。
     books = books.filter(b =>
-      [b.title, b.author, b.path].some(v => String(v || '').toLowerCase().includes(needle))
+      [b.title, b.author].some(v => String(v || '').toLowerCase().includes(needle))
     );
+    // 搜索时按匹配度排：书名直接命中的最前，其次作者，组内按书名。
+    // 默认的「猜你想看」会把搜索结果排得跟搜索前几乎一样，
+    // 看起来就像搜了没反应（2026-12-03 用户实测反馈）。
+    const rank = b => {
+      if (String(b.title || '').toLowerCase().includes(needle)) return 0;
+      return 1;
+    };
+    books = books.slice().sort((a, b) =>
+      rank(a) - rank(b) ||
+      String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN', { numeric: true, sensitivity: 'base' }));
   }
   // 一本《活着》常有 epub、pdf、txt 三个文件，封面是同一张。书架上一本书摆三遍
   // 既占地方又难挑，这里按封面指纹并成一条，右上角列出全部格式。
@@ -804,8 +852,12 @@ app.get('/api/books', (req, res) => {
   // 「猜你想看」要用到阅读进度和搜索日志，所以在这里排，不进 library.sortBooks。
   // 高分在前（order=desc 为默认）；同分时最近读过的先，再按书名，同一套分册的
   // 卷次顺序不会被入库时间打乱。
+  // 搜索（q 非空）时结果已在上面按匹配度排好——猜你想看的分数会把书名命中的
+  // 书冲到后面，看起来就像搜了没反应，所以搜索时一律不再叠加其他排序。
   let ranked = null;
-  if (sort === 'guess') {
+  if (q) {
+    // keep the match-rank order computed in the q filter above.
+  } else if (sort === 'guess') {
     ranked = taste.rank(currentIndex.books, tasteState, { stamp: currentIndex.scannedAt || '' });
     const scoreOf = b => (ranked.get(b.id) || {}).score || 0;
     const dir = order === 'asc' ? -1 : 1;
@@ -819,7 +871,7 @@ app.get('/api/books', (req, res) => {
       // 再按书名，同一套的分册保持原本的卷次顺序，而不是入库顺序。
       return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN', { numeric: true, sensitivity: 'base' });
     });
-  } else if (sort === 'recent') {
+  } else if (sort === 'recent' && !q) {
     // "recent" sorts by when it was last opened, which lives in progress rather
     // than in the book record, so it cannot be handled by library.sortBooks.
     books = books.slice().sort((a, b) => {
@@ -827,7 +879,7 @@ app.get('/api/books', (req, res) => {
       const tb = (progress[b.id] || {}).updatedAt || '';
       return tb.localeCompare(ta);
     });
-  } else {
+  } else if (!q) {
     books = library.sortBooks(books, sort, order);
   }
   const cap = Number(limit);
@@ -1666,6 +1718,8 @@ app.get('/settings.html', (req, res) => res.redirect(301, '/settings'));
 app.use(express.static(path.join(ROOT, 'public'), { index: false }));
 app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 app.get('/reader', (req, res) => res.sendFile(path.join(ROOT, 'public', 'reader.html')));
+// 浏览器有时不认页面里的 <link rel="icon">，固定来要 /favicon.ico——重定向到夜读的标志图，标签页不留 404。
+app.get('/favicon.ico', (req, res) => res.redirect(301, '/logo-icon.png'));
 
 /**
  * 管理入口。界面上那个 ⚙ 按钮对游客是隐藏的，唯一进法就是直接访问 /settings。

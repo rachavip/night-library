@@ -831,6 +831,23 @@ button.shelf-picker-row:hover { color: var(--amber); }
 .shelf.grid { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
 .shelf.list { grid-template-columns: 1fr; gap: 0; }
 
+/* 搜索零命中时的横幅：横跨整行书架，说明没找到、引出下面的沾边候选。
+   琥珀左条与全站强调色一致；用主题变量，纸/墨/潮三套主题都自动适配。 */
+.search-miss {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+  border-radius: 4px;
+  background: var(--amber-soft);
+}
+.search-miss strong { font-size: 15px; color: var(--paper); }
+.search-miss span { font-size: 13px; opacity: 0.75; }
+.shelf.list .search-miss { margin-bottom: 10px; }
+
 .book { display: block; position: relative; min-width: 0; }
 .cover {
   position: relative;

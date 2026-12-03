@@ -233,6 +233,28 @@
       shelf.innerHTML = data.books.map(card).join('');
       if (data.books.length) {
         empty.hidden = true;
+      } else if (state.q) {
+        // 搜索零命中：别只留一句干巴巴的空话——顶部横幅说明没找到，
+        // 下面摆出书名/作者沾边（单字重合）的候选，比如搜「宋词」能看到《全宋诗》。
+        var related = [];
+        try {
+          related = (await api('/api/books/related?q=' + encodeURIComponent(state.q))).books;
+        } catch (e) { /* 相关推荐拉不到就退回普通空状态 */ }
+        if (related.length) {
+          lastBooks = related;
+          related.forEach(function (b) { booksById[b.id] = b; });
+          shelf.innerHTML =
+            '<div class="search-miss" role="status">' +
+            '<strong>没有找到与「' + esc(state.q) + '」一致的电子书</strong>' +
+            '<span>下面这些书名或作者沾边的书，可能就是想找的：</span>' +
+            '</div>' + related.map(card).join('');
+          empty.hidden = true;
+        } else {
+          shelf.innerHTML = '';
+          empty.hidden = false;
+          empty.querySelector('h2').textContent = '没有找到与「' + esc(state.q) + '」一致的电子书';
+          empty.querySelector('p').textContent = '书名、作者、路径里都没有匹配的词。换个词再搜，或点最上方的「全部（不含隐藏）」回到整柜。';
+        }
       } else {
         empty.hidden = false;
         // The empty state has to explain the tab it belongs to: "put books in
@@ -244,7 +266,7 @@
           note.textContent = '点顶栏「整理」，勾选不常看的书再点「隐藏」，它们就会收在这里。';
         } else {
           heading.textContent = '这一格还空着';
-          if (state.shelf || state.status || state.q) {
+          if (state.shelf || state.status) {
             note.textContent = '当前这一堆里没有匹配的书。点最上方的「全部（不含隐藏）」回到整柜。';
           } else if (totalCount > 0 && hiddenCount >= totalCount) {
             // 书都在，只是全收起来了：别让人以为书库空了。
