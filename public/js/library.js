@@ -1901,22 +1901,35 @@
 
   var searchTimer;
   var logTimer;
-  document.getElementById('search').addEventListener('input', function (e) {
-    // 输入法还在拼字，上屏之前不算搜索。
-    if (e.isComposing) return;
+  var searchBox = document.getElementById('search');
+  function applySearch() {
+    // 回车或上屏触发的「这就搜」：取消防抖立刻出结果。
+    clearTimeout(searchTimer);
+    state.q = searchBox.value.trim();
+    renderBooks();
+  }
+  function scheduleSearch() {
+    // 边打边筛：停手 180ms 自动搜；停手一秒二还在看，就当真的搜了这一次。
     clearTimeout(searchTimer);
     clearTimeout(logTimer);
-    var value = e.target.value.trim();
-    searchTimer = setTimeout(function () { state.q = value; renderBooks(); }, 180);
-    // 停手一秒二还在看这个结果，就当真的搜了这一次。
-    logTimer = setTimeout(function () { logSearch(value); }, 1200);
+    searchTimer = setTimeout(applySearch, 180);
+    logTimer = setTimeout(function () { logSearch(searchBox.value.trim()); }, 1200);
+  }
+  searchBox.addEventListener('input', function (e) {
+    // 输入法还在拼字，上屏之前不算搜索（上屏那一下由 compositionend 兜底）。
+    if (e.isComposing) return;
+    scheduleSearch();
   });
-  // 回车是明确的「我就要找这个」，不用等。
-  document.getElementById('search').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') {
-      clearTimeout(logTimer);
-      logSearch(e.target.value.trim());
-    }
+  // Chrome 里拼音上屏的最后一下 input 事件 isComposing 仍是 true，会被上面
+  // 吞掉且不再有后续事件——不在这里补，中文打完就永远搜不出来（用户亲测踩坑）。
+  searchBox.addEventListener('compositionend', scheduleSearch);
+  // 回车 = 明确的「我就要找这个」：立刻搜、立刻记账，不等防抖。
+  // 输入法拼字途中的回车是上屏用的，不是确认搜索，跳过。
+  searchBox.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    applySearch();
+    clearTimeout(logTimer);
+    logSearch(searchBox.value.trim());
   });
 
   // 搜索也当一票：词本身记到服务端，「猜你想看」拿它给书名/作者命中的书加分，
