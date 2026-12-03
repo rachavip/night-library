@@ -41,6 +41,8 @@
   var activeId = '';
   var loginUrl = '';
   var musicUrl = '';
+  // 游客模式下服务清单被剥掉了地址，服务名单独记一份给面板标题用。
+  var activeName = '';
   var currentUrl = '';
   var probeInfo = null;
   var loadToken = 0;
@@ -316,7 +318,7 @@
     }
     currentUrl = url;
     loginUrl = (svc && svc.loginUrl) || '';
-    panelTitle.textContent = '♫ ' + ((svc && svc.name) || cleanHost(url));
+    panelTitle.textContent = '♫ ' + ((svc && svc.name) || activeName || cleanHost(url));
     probeAndLoad(0);
   }
 
@@ -549,6 +551,7 @@
       var svc = activeService();
       musicUrl = (svc && svc.url) || cfg.url || '';
       loginUrl = (svc && svc.loginUrl) || '';
+      activeName = (svc && svc.name) || cfg.activeName || '';
       configured = Boolean(musicUrl);
       if (cfg.volume != null) setVolume(cfg.volume);
 

@@ -346,8 +346,22 @@ function forGuest(settings) {
   const out = forBrowser(settings);
   delete out.folders;
   if (out.music) {
-    delete out.music.url;
     delete out.music.user;
+    // 前端挂播放器只需要路径部分：music.js 的 proxiedUrl() 取
+    // pathname/search/hash 拼成 /music-proxy/... 同源地址，主机名从头到尾
+    // 用不上。所以这里把内网 IP 和端口换成占位主机，路径原样保留——
+    // 域名访客照样能挂载播放器，内网结构依然不外泄（3.15 起地址被整个
+    // 删掉，域名版音乐面板一直弹「未配置」，2026-12-03 修复）。
+    const active = Array.isArray(out.music.services)
+      ? out.music.services.find(s => s && s.id === out.music.activeId)
+      : null;
+    const realUrl = (active && active.url) || out.music.url || '';
+    out.music.activeName = (active && active.name) || '';
+    delete out.music.url;
+    try {
+      const u = new URL(realUrl);
+      out.music.url = 'http://music.proxy' + (u.pathname === '/' ? '/' : u.pathname) + u.search + u.hash;
+    } catch (e) { /* 没配置地址就保持删除，前端照常弹「未配置」提示 */ }
     // 播放器的服务清单只留 id 和名字，地址由服务端代理转发，前端用不着。
     if (Array.isArray(out.music.services)) {
       out.music.services = out.music.services.map(function (s) {

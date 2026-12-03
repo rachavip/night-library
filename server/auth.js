@@ -229,6 +229,9 @@ function isPublicPath(method, pathname) {
 
   // 音乐的只读接口（封面、状态）。stream 需要它才能播，一并放行。
   if (/^\/api\/music\/(status|random|cover\/[^/]+|stream\/[^/]+)$/.test(p)) return true;
+  // 自动登录握手：只返回音乐服务自己的访问令牌，不暴露密码与内网地址，
+  // 域名访客也要免密进播放器（v3.24 的本意），一并放行。
+  if (p === '/api/music/token') return true;
 
   return false;
 }
