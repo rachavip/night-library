@@ -214,6 +214,13 @@ function isPublicPath(method, pathname) {
   // 登录相关的三个接口必须匿名可达，否则没人能拿到密码后的权限。
   if (p === '/api/auth/status' || p === '/api/auth/login' || p === '/api/auth/logout') return true;
 
+  // 音乐同源代理对游客全放行（任意方法）：播放器的免密登录校验、搜索、
+  // 播放操作都是 POST，卡在「游客只读」上，域名访客的播放器就永远停在
+  // 登录框（2026-12-04 实测：POST /music-proxy/api/ipc/ah 被 401「需要
+  // 管理员密码」拦下）。代理只转发给设置里的音乐服务，鉴权由 AnyListen
+  // 自己管，不触及夜读的任何功能与路径。
+  if (p === '/music-proxy' || p.startsWith('/music-proxy/')) return true;
+
   if (method !== 'GET' && method !== 'HEAD') return false;
 
   // 静态资源（首页、阅读器、css、js、logo）全部公开。
