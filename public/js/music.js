@@ -186,12 +186,20 @@
   }
 
   function popout() {
-    if (currentUrl) window.open(currentUrl, '_blank', 'noopener');
+    // 新窗口也走同源代理：直接开原始地址会把内网 IP 露在地址栏里，
+    // 域名访问时还可能跨不了域。代理地址和内嵌播放器看到的是同一个页面。
+    if (currentUrl) window.open(proxiedUrl(currentUrl), '_blank', 'noopener');
+  }
+
+  function sameHost(url) {
+    try { return new URL(url).host === new URL(currentUrl).host; }
+    catch (e) { return false; }
   }
 
   function openLogin() {
     var target = normalizeUrl(loginUrl) || currentUrl;
-    if (target) window.open(target, '_blank', 'noopener');
+    // 登录页和播放器是同一个服务就走代理；单独配的外部登录地址保持原样。
+    if (target) window.open(sameHost(target) ? proxiedUrl(target) : target, '_blank', 'noopener');
   }
 
   function renderServiceSelect() {
@@ -357,6 +365,48 @@
     playObserver.observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['aria-label'] });
   }
 
+  // —— 音频输出检测 ——
+  // 内嵌播放器经 /music-proxy 同源加载，DOM 可读：翻它内部的 audio/video
+  // 元素判断有没有真的在出声。有的播放器用 Web Audio 出声、页面里翻不到
+  // 媒体元素，所以「暂停按钮出现」也算在放（按钮状态由播放器自己维护）。
+  // silent = 没登录框、没在放、也没有任何加载中的歌——多半是后台还没歌。
+  function audioOutputState() {
+    var doc = playerFrameDoc();
+    if (!doc || !doc.body) return 'unreachable';
+    if (doc.querySelector('input[type="password"]')) return 'login';
+    if (doc.querySelector('[aria-label="暂停"]')) return 'playing';
+    var media = doc.querySelectorAll('audio, video');
+    for (var i = 0; i < media.length; i++) {
+      var m = media[i];
+      if (!m.paused && !m.ended) return 'playing';
+      if (m.currentSrc || m.src || m.duration > 0) return 'loaded';
+    }
+    return 'silent';
+  }
+
+  var SILENT_HINT = '播放器里还没有歌在放。到音乐后台（AnyListen 页面）添加歌曲并收藏一首，回这里点 ▶ 就有声音了。';
+  var silentTimer = null;
+  var silentStrikes = 0;
+  function watchAudioOutput() {
+    if (silentTimer) return;
+    silentTimer = setInterval(function () {
+      if (!open || mode !== 'embed' || !frame.getAttribute('src')) { silentStrikes = 0; return; }
+      var mine = notice && !notice.hidden && noticeText.textContent === SILENT_HINT;
+      if (audioOutputState() === 'silent') {
+        // 播放器应用自己也要启动几秒，连续两轮都静默才提示，避免刚开面板就弹。
+        silentStrikes += 1;
+        if (silentStrikes >= 2 && !mine) {
+          showNotice(SILENT_HINT, [
+            { label: '重新加载', onClick: function () { loadCurrent(); } }
+          ]);
+        }
+      } else {
+        silentStrikes = 0;
+        if (mine) clearNotice();
+      }
+    }, 5000);
+  }
+
   function playerControl(action) {
     if (mode !== 'embed') return;
     // The iframe is preloaded silently at startup, so a transport click never
@@ -381,7 +431,9 @@
           setTimeout(function () {
             var d = playerFrameDoc();
             if (d && !d.querySelector('[aria-label="暂停"]')) {
-              toastFn('已打开播放器，请先选一首歌播放，之后顶栏按钮就能直接控制了');
+              toastFn(audioOutputState() === 'silent'
+                ? '播放器里还没有歌：到 AnyListen 后台添加歌曲并收藏一首，再点播放就能出声'
+                : '已打开播放器，请先选一首歌播放，之后顶栏按钮就能直接控制了');
             }
           }, 500);
         }
@@ -427,6 +479,7 @@
       loadCurrent();
     }
     setTimeout(watchPlayerState, 1200);
+    setTimeout(watchAudioOutput, 1600);
   }
 
   function closePanel() {
